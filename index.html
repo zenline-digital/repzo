@@ -1867,8 +1867,8 @@ function inTerms(k){
   return {today:p.renew,next:d,renew:p.renew};
 }
 function indiaPlansHTML(){
-  const f=UI.f,isNew=inNew(),keys=isNew?['in_launch','in_yearly','in_monthly']:['in_yearly','in_monthly'];
-  if(!keys.includes(UI.inPlan)) UI.inPlan=keys[0];
+  const f=UI.f,isNew=inNew(),keys=isNew?['in_monthly','in_launch','in_yearly']:['in_monthly','in_yearly'];
+  if(!keys.includes(UI.inPlan)) UI.inPlan=isNew?'in_launch':'in_yearly';
   const t=inTerms(UI.inPlan),every=IN_PLANS[UI.inPlan].every;
   const free=isNew?tx('7 days free, then ','7 أيام مجاناً، ثم '):'';
   const card=(k,amt,per,note,tag)=>`<button class="inplan ${UI.inPlan===k?'on':''}" role="radio" aria-checked="${UI.inPlan===k}" onclick="save();UI.inPlan='${k}';UI.err='';render()"><span class="rad"></span><span class="tx">${tag?`<span class="pill green" style="margin-bottom:6px">${tag}</span>`:''}<b>${inName(k)}</b><small>${note}</small></span><span class="amt">${inr(amt)}<small>${per}</small></span></button>`;
@@ -1877,9 +1877,9 @@ function indiaPlansHTML(){
   <p>${tx('Pay with UPI. Cancel any time.','ادفع عبر UPI. ألغِ في أي وقت.')}</p>
   ${msgHTML()}
   <div role="radiogroup" aria-label="${tx('Plans','الخطط')}" style="margin-top:14px">
+  ${card('in_monthly',199,tx('a month','شهرياً'),free+tx('₹199 a month.','₹199 شهرياً.'))}
   ${isNew?card('in_launch',299,tx('for 3 months','لمدة 3 أشهر'),tx('Then ₹199 a month.','ثم ₹199 شهرياً.'),tx('Launch offer','عرض الإطلاق')):''}
   ${card('in_yearly',999,tx('a year','سنوياً'),free+tx('₹999 a year. That is about ₹83 a month.','₹999 سنوياً، أي حوالي ₹83 شهرياً.'))}
-  ${card('in_monthly',199,tx('a month','شهرياً'),free+tx('₹199 a month.','₹199 شهرياً.'))}
   </div>
   <div class="card" style="margin-top:14px">
     <div class="inpay"><span>${tx('You pay today','تدفع اليوم')}</span><b>${inr(t.today)}</b></div>
