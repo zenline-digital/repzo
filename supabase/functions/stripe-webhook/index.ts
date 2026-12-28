@@ -19,6 +19,8 @@ async function verify(payload: string, header: string, secret: string): Promise<
 Deno.serve(async (req) => {
   const payload = await req.text();
   const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET') || '';
+  // Stripe shows this answer in its list of deliveries, so a missing secret is easy to find.
+  if (!secret) return new Response('webhook secret is not set', { status: 503 });
   const ok = await verify(payload, req.headers.get('Stripe-Signature') || '', secret);
   if (!ok) return new Response('bad signature', { status: 400 });
 
@@ -26,8 +28,9 @@ Deno.serve(async (req) => {
   if (event.type !== 'checkout.session.completed') return new Response('ignored', { status: 200 });
   const s = event.data.object;
   if (s.payment_status !== 'paid') return new Response('not paid', { status: 200 });
-  const memberId = s.client_reference_id || (s.metadata && s.metadata.member_id);
-  if (!memberId) return new Response('no member', { status: 200 });
+  // create-checkout puts the member id in the metadata. Payments of another shop on the same Stripe account have none.
+  const memberId = String(s.metadata?.member_id || '');
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(memberId)) return new Response('not a Repzo payment', { status: 200 });
 
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   // Do not activate the same payment twice
@@ -39,7 +42,12 @@ Deno.serve(async (req) => {
     member_id: memberId, plan: 'paid_1y', source: 'stripe', expires_at: expires.toISOString(),
     amount_fils: s.amount_total || 5000, payment_ref: s.id,
   });
-  // 23505: the browser recorded this payment a moment earlier. Any other error: Stripe sends it again.
+  // 23505: the browser recorded this payment a moment earlier. 23503: the member deleted their account.
+  // Any other error: Stripe sends it again.
+  if (error && error.code === '23503') {
+    console.error('stripe-webhook: paid, but the member no longer exists', s.id);
+    return new Response('member not found', { status: 200 });
+  }
   if (error && error.code !== '23505') {
     console.error('stripe-webhook', error.message);
     return new Response('try again', { status: 500 });
