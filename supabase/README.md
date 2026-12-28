@@ -17,3 +17,11 @@ Nothing in this folder is live until each step is done. Do them in this order.
 
 The amounts are in two places that must match: `PLANS` in `functions/_shared/india.ts` and `IN_PLANS`
 in `index.html`. The server refuses a payment when they differ.
+
+# UAE plan: Stripe's message is refused today
+
+Live, `stripe-webhook` has JWT checking on, so Supabase refuses Stripe's message before the function runs.
+A member who pays and closes the page before Repzo opens again gets no access. To fix it, with no wait for
+the India plans: run `migrations/20261228_one_row_per_stripe_payment.sql`, deploy `confirm-payment` with JWT
+checking on and `stripe-webhook` with it off (see `config.toml`), then check in Stripe that the webhook
+points at this function for `checkout.session.completed`, and resend a test event.
