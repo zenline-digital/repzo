@@ -15,14 +15,27 @@ Nothing here is live until each step is done. Do them in this order.
    that Repzo stays open after a failed renewal. In Settings, Payment methods: Apple Pay and Google Pay on.
 4. Products, prices and coupons: nothing to make by hand. The first sign-up makes the product `repzo-membership`
    and the coupon `repzo-first-year-4900`.
-5. Run `migrations/20261229_card_plans_that_renew.sql`.
-6. Deploy `stripe-webhook` with JWT checking off, and `confirm-payment`, `plan-manage`, `delete-account` and
-   `admin-actions` with it on. First compare the last two with the live versions, in case those changed.
-7. Add the wording in `card-plan-terms-text.md` to the Terms, then merge the page.
-8. Test with one real sign-up, one cancel, and one payment. `create-checkout` stays for the one-payment plan.
+5. Keep a copy of the live `stripe-webhook`, `confirm-payment`, `delete-account` and `admin-actions`, and compare them with
+   the versions this branch started from.
+6. Run `migrations/20261229_card_plans_that_renew.sql`. It only adds: one column, two empty tables, two functions and more
+   allowed plan names. No member row changes.
+7. Deploy `stripe-webhook` with JWT checking off, then `confirm-payment`, `plan-manage`, `delete-account` and
+   `admin-actions` with it on. The old page keeps working with these.
+8. Merge the page last. The Terms on this branch already have the new wording.
+9. Test with one real sign-up on your own account, one cancel and one payment. `create-checkout` stays for the
+   one-payment plan of members in India with a +91 number.
+
+## The way back
+
+- **Page:** put the last page before the merge back. The old one-year page then works as before.
+- **Functions:** put the copies from step 5 back only if nobody has started a renewing plan yet. After that, keep the new
+  ones, because they are what stops a plan when a member cancels or deletes the account.
+- **Database:** leave it. What was added is not used by the old page. Don't drop the tables once a plan has started.
+- **Someone was charged by mistake:** cancel and refund that plan in Stripe. Repzo follows by itself.
 
 The amounts are in two places that must match: `PLANS` in `functions/_shared/stripe.ts` and `AE_PLANS` in `index.html`.
-To end the New Year offer, set `first` of the yearly plan to the full price in both. People who joined keep their first year.
+The New Year offer ends by itself on 31 January 2027, Dubai time: `OFFER_END` and `AE_OFFER_END`, in the same two files.
+People who started by then keep their first year.
 
 Who gets what: 3 free days before a first plan of any kind, once for each account and mobile number. The first-year price
 once for each account and mobile number. Members who paid once or used a code have no saved card and are never charged.
