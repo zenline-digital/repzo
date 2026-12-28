@@ -90,6 +90,7 @@ let CUR='dash', DATA=null;
 const esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>d?new Date(d).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
 const DAY=86400000;
+const dxbDay=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Asia/Dubai'});   /* YYYY-MM-DD in UAE time */
 
 async function adminLogin(){
   const email=document.getElementById('em').value.trim();
@@ -169,9 +170,8 @@ function show(k){
 function signupChart(){
   const days=30, now=new Date(); const counts=[];
   for(let k=days-1;k>=0;k--){
-    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-k);
-    const key=d.toISOString().slice(0,10);
-    counts.push({key,n:DATA.members.filter(m=>String(m.created_at||'').slice(0,10)===key).length});
+    const key=dxbDay(now.getTime()-k*DAY);
+    counts.push({key,n:DATA.members.filter(m=>m.created_at&&dxbDay(m.created_at)===key).length});
   }
   const max=Math.max(1,...counts.map(c=>c.n)); const w=100/days;
   const bars=counts.map((c,i)=>{ const h=Math.round((c.n/max)*120); return `<g><rect x="${i*w+0.6}%" y="${130-h}" width="${w-1.2}%" height="${h}" fill="${c.n?'#e5322d':'#2a2a30'}"><title>${c.key}: ${c.n}</title></rect></g>`; }).join('');
@@ -460,8 +460,8 @@ async function adminAct(action,id,data){
   const {data:res,error}=await sb.functions.invoke('admin-actions',{body:{action,member_id:id,data:data||{}}});
   if(error||(res&&res.error)){ alert('Not done: '+((res&&res.error)||(error&&error.message))); return false; }
   await loadAll();
-  const done={reset_password:'Password reset email sent to the member.',suspend:'Account suspended.',reactivate:'Account reactivated.'};
-  if(done[action]) alert(done[action]);
+  const done={reset_password:'Password reset email sent to the member.',suspend:'Account suspended.',reactivate:'Account reactivated.',grant_subscription:'1 free year added.',end_subscription:'Subscription ended.'};
+  if(done[action]){ alert(done[action]); if(CUR==='members'){ show('members'); detail(id); } }
   return true;
 }
 async function saveMember(id){
