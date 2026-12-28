@@ -1,0 +1,4 @@
+# Stripe has no Repzo sign-in, so the sign-in check must be off for it.
+# The function checks Stripe's own signature instead.
+[functions.stripe-webhook]
+verify_jwt = false

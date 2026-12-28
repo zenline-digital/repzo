@@ -206,6 +206,20 @@ button.z-rw{cursor:pointer}.z-rw:last-child{border-bottom:0}
 .sheet .x{width:44px;height:44px;margin:-8px;float:inline-end}
 .z-go:focus-visible,.z-ib:focus-visible,.z-rw:focus-visible,.z-ar:focus-visible,.nav button:focus-visible,.z-opts button:focus-visible,.z-tri button:focus-visible,.z-chips button:focus-visible,.z-seg button:focus-visible,.z-fold:focus-visible,.z-pc .hd:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-width:350px){.z-ring:not(.big){width:96px;height:96px}.z-ring:not(.big) strong{font-size:25px}.z-hero h1,.z-bf h1{font-size:29px}}
+/* Plan cards */
+.inplan{display:flex;width:100%;gap:12px;align-items:flex-start;text-align:start;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:10px;font:inherit;cursor:pointer}
+.inplan.on{border-color:var(--red);background:#1d1012}
+.inplan:focus-visible{outline:2px solid var(--red2);outline-offset:2px}
+.inplan .rad{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid #5a5a64;margin-top:2px}
+.inplan.on .rad{border:6px solid var(--red)}
+.inplan .tx{flex:1;min-width:0}
+.inplan .tx b{display:block;font-size:16px}
+.inplan .tx small{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin-top:3px}
+.inplan .amt{flex:none;text-align:end;font-size:22px;font-weight:800;line-height:1.15}
+.inplan .amt small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:3px}
+.inpay{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:9px 0;border-bottom:1px solid var(--line)}
+.inpay span{color:var(--muted)}
+.inpay b{text-align:end}
 </style>
 </head>
 <body>
@@ -1866,6 +1880,7 @@ SCREENS.custom=()=>{
 };
 SCREENS.subscribe=()=>{
   const f=UI.f;
+  if(!aeSkip()) return aePlansHTML();
   return `${topHTML()}
   <h1>${tx('Are you a THUGFIT customer?','هل أنت عميل THUGFIT؟')}</h1>
   <p style="font-size:14px;line-height:1.5">${tx('Buy from THUGFIT and you will receive a code. Enter it here to get 1 year of the app free.','اشترِ من THUGFIT وستستلم رمزاً. أدخله هنا لتحصل على سنة من التطبيق مجاناً.')}</p>
@@ -2040,7 +2055,7 @@ SCREENS.profile=()=>{
   const since=u.created?new Date(u.created+'T12:00:00').toLocaleDateString(UI.lang==='ar'?'ar-AE':'en-GB',{month:'long',year:'numeric'}):'';
   return `<div class="z-h1">${tx('Account','الحساب')}</div>${msgHTML()?`<div style="margin-bottom:12px">${msgHTML()}</div>`:''}
   <div class="z-card z-me"><i aria-hidden="true">${esc(((u.name||'?').trim()[0]||'?').toUpperCase())}</i><span><b>${esc(u.name)}</b>${since?tx('With Repzo since ','مع Repzo منذ ')+since:esc(u.email)}</span></div>
-  <div class="z-card" style="margin-top:10px"><div class="z-ar" style="padding:0"><span>${tx('Membership','العضوية')}<br><em style="text-align:start;color:${act?'var(--green)':'#a5a5ae'}">${act?tx('Active until ','نشطة حتى ')+subUntil():tx('Not active','غير نشطة')}</em></span>${act?'':`<button class="btn sm" style="min-height:44px" onclick="go('subscribe')">${tx('Join or use a code','اشترك أو استخدم رمزاً')}</button>`}</div></div>
+  ${aeSubHTML()?`<div class="z-card" style="margin-top:10px"><b style="font-size:16px">${tx('Membership','العضوية')}</b>${aeSubHTML()}</div>`:`<div class="z-card" style="margin-top:10px"><div class="z-ar" style="padding:0"><span>${tx('Membership','العضوية')}<br><em style="text-align:start;color:${act?'var(--green)':'#a5a5ae'}">${act?tx('Active until ','نشطة حتى ')+subUntil():tx('Not active','غير نشطة')}</em></span>${act?'':`<button class="btn sm" style="min-height:44px" onclick="go('subscribe')">${tx('Join or use a code','اشترك أو استخدم رمزاً')}</button>`}</div></div>`}
   <h2 class="z-sec">${tx('My training','تدريبي')}</h2><div class="z-card" style="padding:2px 14px">
     ${row('me',tx('My details','بياناتي'),'',"openAcct('details')")}
     ${row('bell',tx('Reminders','التذكيرات'),r&&r.on?tx(r.days.length+(r.days.length===1?' day a week':' days a week'),r.days.length===1?'يوم في الأسبوع':r.days.length===2?'يومان في الأسبوع':r.days.length+' أيام في الأسبوع'):tx('Off','متوقفة'),"openAcct('remind')")}
@@ -2376,6 +2391,7 @@ async function loadSub(id){
   const {data,error}=await sb.from('subscriptions').select('plan,expires_at').eq('member_id',memberId).order('expires_at',{ascending:false}).limit(1);
   const row=!error&&data&&data[0];
   UI.sub=row?{active:new Date(row.expires_at)>new Date(),expires:row.expires_at,plan:row.plan}:{active:false,expires:null,plan:null};
+  await loadCard(memberId);
   UI.subLoaded=true;
   render();
 }
@@ -2396,6 +2412,99 @@ async function payNow(){
   if(error||!data||!data.url){ let why=(data&&data.error)||''; if(!why&&error&&error.context&&typeof error.context.json==='function'){ try{ why=(await error.context.json()).error||''; }catch(_){} } return fail(why||tx('Payment could not start. Try again.','تعذّر بدء الدفع. حاول مرة أخرى.')); }
   window.location.href=data.url;
 }
+/* =====================================================================
+   CARD PLANS THAT RENEW (AED, through Stripe)
+   For members outside India. The card is added first, the free days follow, and the payment is then taken automatically.
+   Members who paid once or used a code keep what they have and are never charged again.
+   Keep the amounts the same as PLANS in supabase/functions/_shared/stripe.ts. "first" is the New Year offer.
+   ===================================================================== */
+const AE_TRIAL=3;
+const AE_PLANS={
+  ae_monthly:{price:15,first:15,months:1},
+  ae_quarter:{price:35,first:35,months:3},
+  ae_yearly:{price:99,first:50,months:12}
+};
+/* An Indian mobile number in India keeps the one-payment plan until the India plans open */
+const aeSkip=()=>{const u=me();return !!u&&u.country==='IN'&&/^\+91\d{10}$/.test(String(u.phone||'').replace(/[\s-]/g,''));};
+const aeName=k=>({ae_monthly:tx('Monthly','شهري'),ae_quarter:tx('3 months','3 أشهر'),ae_yearly:tx('Yearly','سنوي')})[k]||'';
+const aeEvery=k=>({ae_monthly:tx('every month','كل شهر'),ae_quarter:tx('every 3 months','كل 3 أشهر'),ae_yearly:tx('every year','كل سنة')})[k]||'';
+const aed=n=>tx('AED '+n,n+' درهم');
+const aeDate=d=>new Date(d).toLocaleDateString(UI.lang==='ar'?'ar-AE':'en-GB',{day:'numeric',month:'short',year:'numeric'});
+const aeLate=()=>!!UI.card&&['past_due','unpaid'].includes(UI.card.status);
+function aeAdd(d,n){ const r=new Date(d),day=r.getDate(); r.setDate(1); r.setMonth(r.getMonth()+n); r.setDate(Math.min(day,new Date(r.getFullYear(),r.getMonth()+1,0).getDate())); return r; }
+/* What this member pays, and when */
+function aeTerms(k){
+  const p=AE_PLANS[k],o=UI.offers||{},trial=o.trial?AE_TRIAL:0,first=o.offer?p.first:p.price,start=new Date(); start.setDate(start.getDate()+trial);
+  return {trial,first,renew:p.price,start,next:aeAdd(start,p.months)};
+}
+async function loadCard(id){
+  const [a,b]=await Promise.all([sb.from('stripe_subscriptions').select('id,plan,status,cancelled,trial_end,open_until,next_charge_at,next_fils,renew_fils').eq('member_id',id).order('created_at',{ascending:false}).limit(1).maybeSingle(),
+    UI.sub.active?{data:null}:sb.rpc('my_plan_offers')]);
+  UI.card=!a.error&&a.data?a.data:null; UI.offers=!b.error&&b.data?b.data:null;
+}
+function aePlansHTML(){
+  if(aeLate()) return aeLateHTML();
+  const f=UI.f,o=UI.offers;
+  if(!AE_PLANS[UI.aePlan]) UI.aePlan='ae_yearly';
+  const k=UI.aePlan,t=aeTerms(k),ev=aeEvery(k);
+  const card=x=>{const p=AE_PLANS[x],q=aeTerms(x),deal=q.first<p.price;return `<button class="inplan ${k===x?'on':''}" role="radio" aria-checked="${k===x}" onclick="save();UI.aePlan='${x}';UI.err='';render()"><span class="rad"></span><span class="tx">${deal?`<span class="pill green" style="margin-bottom:6px">${tx('New Year offer','عرض السنة الجديدة')}</span>`:''}<b>${aeName(x)}</b><small>${deal?tx('First year '+aed(p.first)+', then '+aed(p.price)+' a year.','السنة الأولى '+aed(p.first)+'، ثم '+aed(p.price)+' سنوياً.'):p.months>1?tx('About '+aed((p.price/p.months).toFixed(p.price%p.months?2:0))+' a month.','حوالي '+aed((p.price/p.months).toFixed(p.price%p.months?2:0))+' شهرياً.'):tx('Pay month by month.','ادفع شهراً بشهر.')}</small></span><span class="amt">${aed(q.first)}<small>${deal?tx('for the first year','للسنة الأولى'):aeEvery(x)}</small></span></button>`;};
+  const code=`<div class="card"><h3>${tx('Are you a THUGFIT customer?','هل أنت عميل THUGFIT؟')}</h3><p style="font-size:13px">${tx('Buy from THUGFIT and you will receive a code. Enter it here to get 1 year of the app free.','اشترِ من THUGFIT وستستلم رمزاً. أدخله هنا لتحصل على سنة من التطبيق مجاناً.')} <a href="https://thugfit.ae" target="_blank" rel="noopener" style="color:#ff8a80">${tx('Shop at thugfit.ae','تسوّق من thugfit.ae')} ›</a></p>
+    <input data-k="cardCode" placeholder="AB123456" aria-label="${tx('Your code','رمزك')}" value="${esc(f.cardCode||'')}" style="text-transform:uppercase">
+    <button class="btn ghost" onclick="redeemCode()">${tx('Use my code','استخدم الرمز')}</button></div>`;
+  const plans=!o?`<div class="card"><p>${tx('The plans could not be loaded. Check your connection.','تعذّر تحميل الخطط. تحقق من الاتصال.')}</p><button class="btn ghost" onclick="loadSub()">${tx('Try again','حاول مرة أخرى')}</button></div>`
+  :`<div role="radiogroup" aria-label="${tx('Plans','الخطط')}" style="margin-top:14px">${Object.keys(AE_PLANS).map(card).join('')}</div>
+  <div class="card" style="margin-top:14px">
+    <div class="inpay"><span>${tx('Today','اليوم')}</span><b>${aed(t.trial?0:t.first)}</b></div>
+    ${t.trial?`<div class="inpay"><span>${tx('On ','في ')}${aeDate(t.start)}</span><b>${aed(t.first)}</b></div>`:''}
+    <div class="inpay" style="border-bottom:0"><span>${tx('From ','من ')}${aeDate(t.next)}</span><b>${aed(t.renew)} ${ev}</b></div>
+    <button class="btn" onclick="aeGo({action:'start',plan:UI.aePlan,trial:aeTerms(UI.aePlan).trial,first:aeTerms(UI.aePlan).first*100,renew:aeTerms(UI.aePlan).renew*100})" ${UI.aeBusy?'disabled style="opacity:.6"':''}>${UI.aeBusy?tx('Opening the payment page…','جارٍ فتح صفحة الدفع…'):t.trial?tx('Start '+t.trial+' days free','ابدأ '+t.trial+' أيام مجاناً'):tx('Pay '+aed(t.first),'ادفع '+aed(t.first))}</button>
+    <p style="font-size:12.5px;margin:12px 0 0">${t.trial?tx('You add your card now. We take '+aed(t.first)+' on '+aeDate(t.start)+', unless you cancel before that day.','تضيف بطاقتك الآن. نأخذ '+aed(t.first)+' في '+aeDate(t.start)+' ما لم تلغِ قبل ذلك اليوم.')+' ':''}${tx('The plan renews automatically until you cancel in Account.','تتجدد الخطة تلقائياً حتى تلغيها من صفحة الحساب.')}</p>
+    <p style="font-size:12.5px;margin:6px 0 0">${tx('Card, Apple Pay or Google Pay. No extra card fee from us. Prices are in UAE dirhams, so a bank in another country may add its own fee.','بطاقة أو Apple Pay أو Google Pay. لا نضيف رسوم بطاقة. الأسعار بالدرهم الإماراتي، وقد يضيف بنك في بلد آخر رسومه الخاصة.')}</p>
+  </div>`;
+  return `${topHTML()}
+  <h1>${tx('Choose your plan','اختر خطتك')}</h1>
+  <p>${o&&o.trial?tx(AE_TRIAL+' days free with every plan. Cancel any time.',AE_TRIAL+' أيام مجانية مع كل خطة. ألغِ في أي وقت.'):tx('Cancel any time.','ألغِ في أي وقت.')}</p>
+  ${msgHTML()}${plans}${code}
+  <button class="link" onclick="loadSub()">${tx('Already paid? Tap to refresh','دفعت بالفعل؟ اضغط للتحديث')}</button><br>
+  <button class="link" onclick="logout()">${tx('Log out','تسجيل الخروج')}</button>`;
+}
+/* The last payment failed and the extra days are over */
+function aeLateHTML(){
+  return `${topHTML()}
+  <h1>${tx('Your payment did not go through','لم تتم دفعتك')}</h1>
+  <p>${tx('Update your card to open Repzo again. Your program and progress are safe.','حدّث بطاقتك لفتح Repzo من جديد. برنامجك وتقدمك محفوظان.')}</p>${msgHTML()}
+  <div class="card" style="margin-top:14px"><div class="inpay"><span>${tx('Plan','الخطة')}</span><b>${aeName(UI.card.plan)}</b></div><div class="inpay" style="border-bottom:0"><span>${tx('To pay','المبلغ')}</span><b>${aed(UI.card.next_fils?UI.card.next_fils/100:UI.card.renew_fils/100)}</b></div>${aeButtons()}</div>
+  <button class="link" onclick="logout()">${tx('Log out','تسجيل الخروج')}</button>`;
+}
+function aeButtons(){
+  const b=UI.aeBusy?'disabled style="opacity:.6"':'';
+  if(UI.aeAsk) return `<p>${aeLate()?tx('Cancel your plan? No more payments are taken.','إلغاء خطتك؟ لن تُؤخذ أي دفعات أخرى.'):tx('Cancel your plan? You can still use Repzo until ','إلغاء خطتك؟ يمكنك استخدام Repzo حتى ')+`<b>${aeDate(UI.card.open_until)}</b>${tx(', and no more payments are taken.','، ولن تُؤخذ أي دفعات أخرى.')}`}</p><div class="row"><button class="btn sm danger" style="min-height:44px" onclick="aeGo({action:'cancel'})" ${UI.aeBusy?'disabled':''}>${tx('Yes, cancel','نعم، ألغِ')}</button><button class="btn sm dark" style="min-height:44px" onclick="UI.aeAsk=false;render()">${tx('Keep my plan','احتفظ بالخطة')}</button></div>`;
+  return `${aeLate()?`<button class="btn" onclick="aeGo({action:'card'})" ${b}>${tx('Update my card','حدّث بطاقتي')}</button>`:''}<div class="row" style="margin-top:10px">${aeLate()?'':`<button class="btn sm dark" style="min-height:44px" onclick="aeGo({action:'card'})" ${UI.aeBusy?'disabled':''}>${tx('Change card','تغيير البطاقة')}</button>`}<button class="btn sm ghost" style="min-height:44px" onclick="UI.aeAsk=true;UI.err='';render()">${tx('Cancel plan','إلغاء الخطة')}</button></div>`;
+}
+/* The membership card in Account. Empty for everyone without a card plan that is open. */
+function aeSubHTML(){
+  const c=UI.card; if(!c||!(UI.sub&&UI.sub.active&&String(UI.sub.plan).startsWith('ae_'))) return '';
+  const head=`<p><span class="pill green">${tx('Active Member','عضو نشط')}</span> ${aeName(c.plan)}</p>`;
+  if(aeLate()) return head+`<p style="color:var(--red2)">${tx('Your last payment did not go through. Update your card before ','لم تتم دفعتك الأخيرة. حدّث بطاقتك قبل ')}<b>${aeDate(UI.sub.expires)}</b>.</p>`+aeButtons();
+  if(c.cancelled) return head+`<p>${tx('Cancelled. No more payments. You can use Repzo until ','أُلغيت. لا دفعات أخرى. يمكنك استخدام Repzo حتى ')}<b>${aeDate(c.open_until)}</b>.</p>${['trialing','active'].includes(c.status)?`<button class="btn sm ghost" style="min-height:44px" onclick="aeGo({action:'keep'})" ${UI.aeBusy?'disabled':''}>${tx('Keep my plan','احتفظ بالخطة')}</button>`:''}`;
+  const n=(c.next_fils||c.renew_fils)/100,r=c.renew_fils/100;
+  return head+(c.next_charge_at?`<p>${c.status==='trialing'?tx('Your free days end on ','تنتهي أيامك المجانية في ')+`<b>${aeDate(c.trial_end)}</b>. ${tx('We then take ','نأخذ بعدها ')}<b>${aed(n)}</b>${n!==r?tx(', and ','، ثم ')+aed(r)+' '+aeEvery(c.plan)+tx(' after that',''):tx(', and the same ','، والمبلغ نفسه ')+aeEvery(c.plan)}.`:tx('Next payment: ','الدفعة القادمة: ')+`<b>${aed(n)}</b>${tx(' on ',' في ')}<b>${aeDate(c.next_charge_at)}</b>.`}</p>`:'')+aeButtons();
+}
+const AE_WHY={closed:'الدفع غير متاح الآن. حاول لاحقاً.',active:'لديك اشتراك نشط بالفعل.',late:'لم تتم دفعتك الأخيرة. يرجى تحديث بطاقتك.',price:'تغيّر السعر. أعد تحميل الصفحة وتحقق مرة أخرى.',none:'لا توجد خطة جارية لتغييرها.',india:'للهند خططها الخاصة. أعد تحميل الصفحة.'};
+/* start and card open Stripe's page. cancel and keep stay here. */
+async function aeGo(body){
+  save(); if(UI.aeBusy) return;
+  if(!sb) return fail(tx('The service is not connected. Try again later.','الخدمة غير متصلة. حاول لاحقاً.'));
+  UI.aeBusy=true; UI.err=''; UI.ok=''; render();
+  const {data,error}=await sb.functions.invoke('plan-manage',{body});
+  let r=data||{}; if(!r.error&&error&&error.context&&typeof error.context.json==='function'){ try{ r=await error.context.json(); }catch(_){} }
+  if(!error&&r.url){ window.location.href=r.url; setTimeout(()=>{ UI.aeBusy=false; render(); },8000); return; }
+  UI.aeBusy=false; UI.aeAsk=false;
+  if(error||r.error){ const other=tx('Something went wrong. Try again.','حدث خطأ. حاول مرة أخرى.'); if(['active','late'].includes(r.code)) await loadSub(); UI.err=UI.lang==='ar'?AE_WHY[r.code]||other:r.error||other; }
+  else { await loadSub(); UI.ok=body.action==='cancel'?tx('Your plan is cancelled. No more payments are taken.','أُلغيت خطتك. لن تُؤخذ أي دفعات أخرى.'):tx('Your plan goes on as before.','تستمر خطتك كما كانت.'); }
+  render(); window.scrollTo(0,0);
+}
+window.addEventListener('pageshow',()=>{ if(UI.aeBusy){ UI.aeBusy=false; render(); } });   /* back from Stripe's page with the Back button */
 async function loadTrainingProfile(u){
   if(!sb||!u) return false;
   const pending=u.profSaved!==undefined&&u.profSaved!==profKey(u.profile);   /* changed here, not saved yet */
@@ -2481,12 +2590,12 @@ async function logout(){
   if(sb) await sb.auth.signOut();
   DB.sess=null; saveDB(); UI.f={}; UI.pendingEmail=null; go('welcome');
 }
-const PAID_RETURN=location.search.indexOf('paid=1')>-1;
+const PAID_RETURN=location.search.indexOf('paid=1')>-1, CARD_RETURN=location.search.indexOf('paid=card')>-1;
 const PAID_SESSION=(new URLSearchParams(location.search)).get('session_id');
 async function confirmPayment(sessionId){
   if(!sb||!sessionId) return;
   const {data,error}=await sb.functions.invoke('confirm-payment',{body:{session_id:sessionId}});
-  if(!error&&data&&data.ok){ await loadSub(); UI.ok=tx('Payment confirmed. Welcome!','تم تأكيد الدفع. أهلاً بك!'); render(); }
+  if(!error&&data&&data.ok){ await loadSub(); UI.ok=data.trial?tx('Your free days have started. Enjoy your workouts!','بدأت أيامك المجانية. استمتع بتمارينك!'):data.card?data.paid?tx('Your new card is saved.','تم حفظ بطاقتك الجديدة.'):'':tx('Payment confirmed. Welcome!','تم تأكيد الدفع. أهلاً بك!'); UI.err=data.card&&!data.paid?tx('Your card is saved, but the payment did not go through. Try another card.','تم حفظ بطاقتك لكن الدفعة لم تتم. جرّب بطاقة أخرى.'):''; render(); }
 }
 const RECOVERY_LINK=/(^|[#&])type=recovery(&|$)/.test(location.hash||''), LINK_ERROR=/(^|[#&])error(_code|_description)?=/.test(location.hash||'');
 async function restoreSession(){
@@ -2497,7 +2606,7 @@ async function restoreSession(){
   if(data&&data.session&&data.session.user){
     if(await blockIfSuspended(data.session.user.id)) return;
     const u=ensureLocal(data.session.user); await loadTrainingProfile(u); await loadUserData(u); await loadSub(u.id);
-    if(PAID_RETURN&&PAID_SESSION){ await confirmPayment(PAID_SESSION); } DB.sess=u.id; saveDB(); recordLogin(u.id);
+    if((PAID_RETURN||CARD_RETURN)&&PAID_SESSION){ await confirmPayment(PAID_SESSION); } DB.sess=u.id; saveDB(); recordLogin(u.id);
     if(UI.screen==='welcome'||UI.screen==='login'||UI.screen==='signup') UI.screen=u.profile.setupDone?'home':'onboard';
     render();
   }
@@ -2507,7 +2616,7 @@ setInterval(updateTimers,1000);
 document.addEventListener('visibilitychange',checkUpdate); window.addEventListener('pageshow',checkUpdate);
 setInterval(checkUpdate,15*60000); setTimeout(checkUpdate,4000);
 render();
-restoreSession(); loadPromos(); loadLibrary(); if(PAID_RETURN){ UI.ok=tx('Thank you. Your payment is being confirmed.','شكراً. يتم تأكيد الدفع.'); history.replaceState(null,'','/'); pollSub(0); }
+restoreSession(); loadPromos(); loadLibrary(); if(PAID_RETURN){ UI.ok=tx('Thank you. Your payment is being confirmed.','شكراً. يتم تأكيد الدفع.'); history.replaceState(null,'','/'); pollSub(0); } if(CARD_RETURN){ UI.ok=tx('Your new card is being saved.','يتم حفظ بطاقتك الجديدة.'); history.replaceState(null,'','/'); }
 </script>
 </body>
 </html>
