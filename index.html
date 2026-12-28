@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" type="image/png" sizes="512x512" href="favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Repzo"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Repzo — by THUGFIT</title>
-<style>
+<style id="css">
 :root{--bg:#0b0b0c;--card:#141417;--card2:#1b1b20;--line:#2a2a30;--text:#f4f4f5;--muted:#9a9aa3;--red:#e5322d;--red2:#ff8a80;--green:#3ddc84}
 *{box-sizing:border-box}
 html,body{margin:0;background:#050505;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif}
@@ -73,6 +73,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--red)}
 .nav button.on{color:var(--red);font-weight:800}
 .nav .dot{display:block;width:5px;height:5px;border-radius:50%;background:transparent;margin:0 auto 4px}
 .nav button.on .dot{background:var(--red)}
+#upd{position:fixed;left:50%;bottom:calc(66px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:calc(100% - 24px);max-width:436px;z-index:5}
+#upd .in{display:flex;align-items:center;gap:10px;background:var(--card2);border:1px solid var(--red);border-radius:14px;padding:10px 10px 10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#upd svg{flex:none;color:var(--red2)}
+#upd .t{flex:1;min-width:0;line-height:1.35;font-size:14px;font-weight:600}
+#upd .t small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+#upd button{flex:none;background:var(--red);color:#fff;border:0;border-radius:10px;min-height:44px;padding:0 16px;font:700 14px inherit;font-family:inherit;cursor:pointer}
+#upd button:disabled{opacity:.6}
+body.upd #app{padding-bottom:180px}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#0f0f12;border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;width:100%;max-width:460px;max-height:88vh;overflow:auto;padding:20px 18px 28px}
 .sheet .x{float:right;background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer}
@@ -126,6 +134,7 @@ const sb=(window.supabase&&window.supabase.createClient)?window.supabase.createC
 /* =====================================================================
    STORAGE (prototype: browser localStorage. Production: server + database)
    ===================================================================== */
+const SELF=(document.currentScript||{}).textContent||'';   /* this version's own code, compared with the live page to spot an update */
 const KEY='thugfit_app_v1';
 let DB=null;
 try{DB=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){DB=null;}
@@ -1856,7 +1865,54 @@ function render(){
   const showNav=u&&u.profile.setupDone&&!['onboard','stop','workout'].includes(UI.screen)&&APP.includes(UI.screen);
   const screenHTML=(SCREENS[UI.screen]||SCREENS.welcome)();
   document.getElementById('app').innerHTML=screenHTML+(showNav&&!String(screenHTML).includes('class="nav"')?navHTML():'')+sheetHTML();
+  showUpdate();
 }
+
+/* ---- New version bar ----
+   Works by itself: no version number to change. The app compares its own code with the live page
+   when it is opened, when the member comes back to it, and every 15 minutes. */
+const UPD={on:false,key:'',same:'',last:0,busy:false,note:''};
+const lf=s=>String(s).replace(/\r\n?/g,'\n');
+const hashOf=s=>{let a=5381;for(let i=0;i<s.length;i++)a=((a*33)^s.charCodeAt(i))>>>0;return a.toString(36)+'.'+s.length;};
+async function checkUpdate(){
+  const u=me(); if(!u||!SELF||UPD.on||UPD.busy||document.hidden||Date.now()-UPD.last<60000) return;
+  UPD.busy=true; UPD.last=Date.now();
+  try{
+    const head=await fetch('/',{method:'HEAD',cache:'no-store'}), tag=head.ok?(head.headers.get('etag')||''):'';
+    if(head.ok&&!(tag&&tag===UPD.same)){
+      const r=await fetch('/',{cache:'no-store'}), page=r.ok?lf(await r.text()):'';
+      if(page.includes("const KEY='"+KEY+"'")){   /* really our app, not an error or a Wi-Fi sign-in page */
+        const css=document.getElementById('css'), lib=document.querySelector('script[src*="supabase"]');
+        const same=page.includes(lf(SELF))&&(!css||page.includes(lf(css.textContent)))&&(!lib||page.includes(lib.getAttribute('src')));
+        const key=hashOf(page); let done=''; try{ done=localStorage.getItem('repzo_upd')||''; }catch(e){}
+        if(same){ UPD.same=tag; if(done) localStorage.removeItem('repzo_upd'); } else if(done!==key){ UPD.on=true; UPD.key=key; showUpdate(); } else UPD.same=tag;
+      }
+    }
+  }catch(e){ /* offline: try again next time */ }
+  UPD.busy=false;
+}
+/* Never during a workout, and only on the main pages. A workout left open for over 4 hours doesn't hold it back; it stays saved. */
+function showUpdate(){
+  const u=me(), training=u&&(UI.screen==='workout'||(u.active&&Date.now()-u.active.startedAt<4*3600000));
+  const show=UPD.on&&u&&u.verified&&!training&&['home','program','progress','profile'].includes(UI.screen);
+  let el=document.getElementById('upd');
+  document.body.classList.toggle('upd',!!show);
+  if(!show){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.id='upd'; el.setAttribute('role','status'); document.body.appendChild(el); }
+  el.dir=UI.lang==='ar'?'rtl':'ltr';
+  const html=`<div class="in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/></svg><div class="t">${tx('New update is ready','يتوفر تحديث جديد')}<small>${UPD.note||tx('Tap to get the latest Repzo','اضغط للحصول على أحدث نسخة من ريبزو')}</small></div><button onclick="doUpdate(this)">${tx('Refresh','تحديث')}</button></div>`;
+  if(el.dataset.h!==html){ el.innerHTML=html; el.dataset.h=html; }
+}
+async function doUpdate(b){
+  b.disabled=true;
+  try{ const r=await fetch('/',{method:'HEAD',cache:'no-store'}); if(!r.ok) throw 0; }
+  catch(e){ UPD.note=tx('No connection. Try again in a moment.','لا يوجد اتصال. حاول بعد قليل.'); showUpdate(); b.disabled=false; const n=document.querySelector('#upd button'); if(n) n.disabled=false; return; }
+  clearTimeout(_syncTimer);
+  try{ localStorage.setItem(KEY,JSON.stringify(DB)); localStorage.setItem('repzo_upd',UPD.key); }catch(e){}
+  try{ await Promise.race([syncUserData(me()),new Promise(r=>setTimeout(r,3000))]); }catch(e){}   /* save the last changes first */
+  reloadApp();
+}
+function reloadApp(){ location.reload(); }
 
 
 
@@ -2089,6 +2145,8 @@ async function restoreSession(){
 }
 
 setInterval(updateTimers,1000);
+document.addEventListener('visibilitychange',checkUpdate); window.addEventListener('pageshow',checkUpdate);
+setInterval(checkUpdate,15*60000); setTimeout(checkUpdate,4000);
 render();
 restoreSession(); loadPromos(); loadLibrary(); if(PAID_RETURN){ UI.ok=tx('Thank you. Your payment is being confirmed.','شكراً. يتم تأكيد الدفع.'); history.replaceState(null,'','/'); pollSub(0); }
 </script>
