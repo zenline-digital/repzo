@@ -161,6 +161,7 @@ button.z-rw{cursor:pointer}.z-rw:last-child{border-bottom:0}
 .z-pick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom,0px));width:calc(100% - 24px);max-width:436px;z-index:5;display:flex;align-items:center;gap:12px;background:#f4f4f5;color:#3a3a40;border-radius:18px;padding:10px 10px 10px 16px;font-size:14.5px;box-shadow:0 8px 28px rgba(0,0,0,.55)}[dir=rtl] .z-pick{padding:10px 16px 10px 10px}.z-pick span{flex:1;line-height:1.3}.z-pick b{display:block;color:#0b0b0c;font-size:16.5px}.z-pick button{background:#d92c27;color:#fff;border:0;border-radius:12px;min-height:48px;padding:0 18px;font-size:16px;font-weight:800;cursor:pointer}
 .z-shop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;color:#a5a5ae;text-decoration:none;font-size:13.5px}.z-shop b{display:block;color:var(--text);font-size:15px}.z-shop i{font-style:normal;color:#fff;font-weight:700}
 .z-bar{display:flex;align-items:center;gap:6px;margin-bottom:12px;min-height:44px}.z-bar b{flex:1;font-size:17px;font-weight:750}.z-bar b button{background:none;border:0;color:inherit;font:inherit;min-height:44px;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.z-new{border:1px solid #4a2224;padding:6px 14px 4px;margin:0 0 16px}.z-new .hd{display:flex;align-items:center;justify-content:space-between;font-size:17px}.z-new .hd .z-ib{margin:0;margin-inline-end:-11px}.z-new .z-rw{min-height:56px;padding:7px 0}.z-new .z-rw span{flex:1;min-width:0}.z-new .z-rw .z-ic:first-child{color:var(--red2)}.z-new small{display:block}
 .z-ib{background:none;border:0;color:var(--text);width:44px;height:44px;display:grid;place-items:center;cursor:pointer;margin-inline-start:-11px;border-radius:12px}
 .z-bar time{color:#c9c9d0;font-size:15.5px;font-variant-numeric:tabular-nums}
 .z-bf{position:relative;height:calc(236px + env(safe-area-inset-top,0px));margin:calc(-18px - env(safe-area-inset-top,0px)) -18px 16px;overflow:hidden}.z-bf img{width:100%;height:100%;object-fit:cover;object-position:50% 20%}.z-bf .sc{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,12,.45),rgba(11,11,12,0) 34%,rgba(24,11,12,.8) 76%,#0b0b0c)}
@@ -1167,6 +1168,21 @@ function weekRow(u){
   return `<div class="z-wk">${[0,1,2,3,4,5,6].map(i=>{const d=dadd(m,i),dn=done.has(d);return `<span class="${dn?'d ':''}${d===t?'t':(pl===d&&d>t?'p':'')}"><small>${wdName(d,'narrow')}</small><i${dn?` aria-label="${tx('Done','تم')}"`:''}>${dn?Z_TICK:''}</i></span>`;}).join('')}</div>`;
 }
 
+/* ---- What's new card ----
+   For members who had an account before the update in NEWS went live. Closed once = gone on all their devices (kept in the profile).
+   For the next update: change id, from and the lines. */
+const NEWS={id:'2026-12-28',from:'2026-12-28T09:51:00Z'};
+function newsCard(u){
+  const p=u.profile,since=u.joined||(sb?'':u.created+'T00:00:00Z');   /* joined comes from the server, so it is right on a new phone too */
+  if(p.news===NEWS.id||!since||!(Date.parse(since)<Date.parse(NEWS.from))||UPD.on||u.active) return '';
+  const row=(ic,t,d,go)=>`<button class="z-rw" onclick="${go}">${zi(ic)}<span><b>${t}</b><small>${d}</small></span>${zi('fwd',1)}</button>`;
+  return `<section class="z-card z-new" aria-label="${tx('What is new','ما الجديد')}"><div class="hd"><b>${tx('What is new in Repzo','ما الجديد في Repzo')}</b><button class="z-ib" aria-label="${tx('Close','إغلاق')}" onclick="closeNews()">${zi('x')}</button></div>
+  ${row('body',tx('Tap a muscle','اضغط عضلة'),tx('See every exercise for it','شاهد كل تمارينها'),"openPart(UI.part)")}
+  ${nextWorkout(u).finished?'':row('q',tx('Look before you start','اطّلع قبل أن تبدأ'),tx('Your exercises and what you need','تمارينك وما تحتاج إليه'),"go('before')")}
+  ${row('chart',tx('Your progress','تقدمك'),tx('Best lifts, calendar and body weight','أفضل أوزانك والتقويم ووزن الجسم'),"go('progress')")}
+  ${row('bell',tx('Workout reminders','تذكير بالتمرين'),tx('Pick your days and time','اختر أيامك ووقتك'),"openAcct('remind')")}</section>`;
+}
+function closeNews(){me().profile.news=NEWS.id;saveDB();render();}
 SCREENS.home=()=>{
   const u=me(),p=u.profile,{plan,n,tpl,week,no,finished}=nextWorkout(u),a=u.active,t=todayStr();
   const latest=u.weights.length?u.weights[u.weights.length-1]:null;
@@ -1193,7 +1209,7 @@ SCREENS.home=()=>{
   return `${zHead()}
   <div class="z-h1">${tx('Hi','أهلاً')} ${esc((u.name||'').split(' ')[0])}</div>
   ${msgHTML()?`<div style="margin:-4px 0 12px">${msgHTML()}</div>`:''}
-  ${weekRow(u)}
+  ${newsCard(u)}${weekRow(u)}
   ${top}
   <h2 class="z-sec row2">${tx('Train a body part','درّب عضلة معينة')}<button class="z-tx" onclick="openPart(UI.part)">${tx('Choose by name','اختر بالاسم')}</button></h2><div class="z-card" style="padding:12px">${bodyMap(u,'')}<p style="text-align:center;margin:8px 0 0">${tx('Tap a muscle to see all its exercises.','اضغط عضلة لترى كل تمارينها.')}</p></div>
   ${list}
@@ -2145,7 +2161,7 @@ async function checkUpdate(){
         const css=document.getElementById('css'), lib=document.querySelector('script[src*="supabase"]');
         const same=page.includes(lf(SELF))&&(!css||page.includes(lf(css.textContent)))&&(!lib||page.includes(lib.getAttribute('src')));
         const key=hashOf(page); let done=''; try{ done=localStorage.getItem('repzo_upd')||''; }catch(e){}
-        if(same){ UPD.same=tag; if(done) localStorage.removeItem('repzo_upd'); } else if(done!==key){ UPD.on=true; UPD.key=key; showUpdate(); } else UPD.same=tag;
+        if(same){ UPD.same=tag; if(done) localStorage.removeItem('repzo_upd'); } else if(done!==key){ UPD.on=true; UPD.key=key; if(UI.screen==='home'&&document.querySelector('.z-new')) render(); else showUpdate(); } else UPD.same=tag;
       }
     }
   }catch(e){ /* offline: try again next time */ }
@@ -2198,7 +2214,7 @@ function ensureLocal(au){
       consent:{terms:m.consent_terms||null,privacy:m.consent_privacy||null,health:m.consent_health||null,photos:null,marketing:m.consent_marketing||null,marketingOptOut:null}};
     DB.users.push(u);
   }
-  u.verified=true; return u;
+  u.verified=true; if(au.created_at) u.joined=au.created_at; return u;
 }
 function recordLogin(id){
   if(!sb||!id) return;
