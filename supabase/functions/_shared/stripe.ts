@@ -3,6 +3,7 @@
 export const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Max-Age': '7200', // the browser asks once, not before every call
 };
 export const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -48,8 +49,9 @@ async function ensure(path: string, id: string, body: Record<string, string>) {
 export const ensureProduct = () => ensure('products', PRODUCT, { name: 'Repzo membership', statement_descriptor: 'REPZO' });
 /** The first-year price. It lasts 1 month from the start, so it covers the free days and the first payment, and never the renewal.
  *  "once" would not do: the invoice of AED 0 for the free days could use it up. */
+export const offerId = (off: number) => 'repzo-first-year-' + off;
 export async function ensureOffer(off: number) {
-  const id = 'repzo-first-year-' + off;
+  const id = offerId(off);
   await ensure('coupons', id, { name: 'New Year offer, first year', amount_off: String(off), currency: 'aed', duration: 'repeating', duration_in_months: '1', 'applies_to[products][0]': PRODUCT });
   return id;
 }
@@ -79,6 +81,16 @@ export function access(sub: any) {
   return { until: start, expires: start + (stop || sub.status === 'unpaid' ? 0 : first ? DAY : 7 * DAY), stop, late: ['past_due', 'unpaid'].includes(sub.status) };
 }
 
+/** The plan that starts when the time already paid for ends. Amounts in fils. */
+export type Change = { plan: PlanKey; first: number; renew: number; at: string };
+export const idOf = (x: unknown) => (typeof x === 'string' ? x : (x as { id?: string } | null)?.id || '');
+/** Takes a waiting change back. The plan then goes on as it is, and can be cancelled. */
+// deno-lint-ignore no-explicit-any
+export async function dropChange(sub: any) {
+  const id = idOf(sub.schedule);
+  if (id) await stripe('subscription_schedules/' + id + '/release', {});
+}
+
 /** Writes down what Stripe says now about one subscription and sets the access to match. Safe to repeat and to run late. */
 // deno-lint-ignore no-explicit-any
 export async function sync(admin: any, subId: string) {
@@ -89,18 +101,21 @@ export async function sync(admin: any, subId: string) {
   const a = access(sub); const iso = (t: number) => (t ? new Date(t).toISOString() : null);
   const renew = sub.items?.data?.[0]?.price?.unit_amount ?? PLANS[plan].amount;
   const going = ['trialing', 'active', 'past_due'].includes(sub.status) && !a.stop;
-  const row = {
-    status: sub.status, cancelled: a.stop, trial_end: iso((sub.trial_end || 0) * 1000), open_until: iso(a.until),
+  const row: Record<string, unknown> = {
+    plan, status: sub.status, cancelled: a.stop, trial_end: iso((sub.trial_end || 0) * 1000), open_until: iso(a.until),
     next_charge_at: going ? iso(a.until) : null,
     next_fils: going ? (sub.status === 'trialing' ? Number(sub.metadata?.first_fils) || renew : renew) : null,
     renew_fils: renew, updated_at: new Date().toISOString(),
   };
-  const { data: had, error: e0 } = await admin.from('stripe_subscriptions').select('id').eq('id', sub.id).maybeSingle();
+  const { data: had, error: e0 } = await admin.from('stripe_subscriptions').select('id,next_change').eq('id', sub.id).maybeSingle();
   if (e0) throw new Error('db: ' + e0.message);
+  // A chosen change is over when the new plan has started, or when nothing at Stripe waits for it any more.
+  const next = sub.schedule && !a.stop && had?.next_change && had.next_change.plan !== plan ? had.next_change as Change : null;
+  row.next_change = next;
   let isNew = false;
   if (!had && a.until) {
-    const ins = await admin.from('stripe_subscriptions').insert({ id: sub.id, member_id: memberId, plan, ...row });
-    if (ins.error?.code === '23503') return { gone: true, sub, plan, memberId, isNew, ...a }; // the member deleted the account
+    const ins = await admin.from('stripe_subscriptions').insert({ id: sub.id, member_id: memberId, ...row });
+    if (ins.error?.code === '23503') return { gone: true, sub, plan, memberId, isNew, next, ...a }; // the member deleted the account
     if (ins.error && ins.error.code !== '23505') throw new Error('db: ' + ins.error.message);
     isNew = !ins.error;
   } else if (had) {
@@ -116,7 +131,7 @@ export async function sync(admin: any, subId: string) {
       : await admin.from('subscriptions').insert({ ...acc, member_id: memberId, source: 'stripe', payment_ref: sub.id });
     if (res.error && res.error.code !== '23505') throw new Error('db: ' + res.error.message);
   }
-  return { gone: false, sub, plan, memberId, isNew, ...a };
+  return { gone: false, sub, plan, memberId, isNew, next, ...a };
 }
 
 /** Stops a member's card plan at once, for a deleted account or an admin who ends it. No refund. Throws when Stripe doesn't confirm. */
@@ -133,9 +148,18 @@ export async function stopFor(admin: any, memberId: string) {
   let n = 0;
   for (const s of (await stripe('subscriptions?status=all&limit=100&customer=' + c.customer_id)).data) {
     if (!LIVE.includes(s.status) || s.metadata?.member_id !== memberId) continue;
+    await dropChange(s);
     await stripe('subscriptions/' + s.id, null, 'DELETE'); n++;
   }
   return n;
+}
+
+/** Work that the member need not wait for, such as a mail. It still finishes after the answer has gone. */
+// deno-lint-ignore no-explicit-any
+export async function later(p: Promise<any>) {
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(p.catch((e) => console.error('later', String(e)))); else await p;
 }
 
 export async function mail(to: string, subject: string, text: string): Promise<boolean> {

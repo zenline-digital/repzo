@@ -50,8 +50,11 @@ Deno.serve(async (req) => {
       if (event.type === 'invoice.payment_failed' && s.attempt_count === 1 && r.late) {
         await mail(await to(), 'Your Repzo payment did not go through', `We could not take ${aed(s.amount_due)} from your card. Repzo stays open until ${day(r.expires)}, and your bank may be asked again in that time.\n\nTo use another card or to cancel, open Repzo and go to Account: ${SITE}`);
       }
-      // A year or 3 months is long enough to forget. Monthly plans get no reminder.
-      if (event.type === 'invoice.upcoming' && r.plan !== 'ae_monthly' && r.sub.status === 'active' && !r.stop) {
+      // A year or 3 months is long enough to forget. Monthly plans get no reminder, unless another plan starts next.
+      if (event.type === 'invoice.upcoming' && r.next && r.sub.status === 'active' && !r.stop) {
+        const q = PLANS[r.next.plan];
+        await mail(await to(), 'Your Repzo plan changes soon', `${q.name} starts on ${day(r.until)}, and we then take ${aed(r.next.first)} from your card. ${r.next.first !== r.next.renew ? 'After the first year it' : 'It'} renews at ${aed(r.next.renew)} ${q.every}.\n\nTo keep your plan as it is, or to cancel, open Repzo and go to Account before that day: ${SITE}`);
+      } else if (event.type === 'invoice.upcoming' && r.plan !== 'ae_monthly' && r.sub.status === 'active' && !r.stop) {
         await mail(await to(), 'Your Repzo plan renews soon', `Your plan renews on ${day(r.until)}, and we then take ${aed(p.amount)} from your card.\n\nTo cancel before that, open Repzo, go to Account and press Cancel plan: ${SITE}`);
       }
       return new Response('ok', { status: 200 });

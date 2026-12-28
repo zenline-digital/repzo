@@ -26,6 +26,21 @@ Nothing here is live until each step is done. Do them in this order.
 9. Test with one real sign-up on your own account, one cancel and one payment. `create-checkout` stays for the
    one-payment plan of members in India with a +91 number.
 
+## Faster payment page, Change plan and Payments: going live
+
+This adds to what is live since 29 December 2026 (commit 0ee2c06). The old page keeps working with the new functions, so the order below leaves nobody stuck.
+
+1. In Stripe, live mode, edit the Repzo key: set **Charges and Refunds** to **Read**. It is for the refunds and the last four digits on the
+   Payments page. Without it the page still works, but a refunded payment says Paid. Change plan needs nothing new, because plan changes come under Subscriptions: Write.
+2. Run `migrations/20261231_change_plan.sql`. It adds two columns and one trigger, and gives the AED 50 first year once. No member row changes.
+3. Deploy `stripe-webhook` with JWT checking off, then `plan-manage`, `confirm-payment`, `delete-account` and `admin-actions` with it on.
+4. Merge the page last. Phones that are open get the update bar by themselves.
+5. Test on your own account: change plan and take it back (nothing is charged), then look at Payments.
+
+How it works: the app asks for the functions in `eu-west-1`, next to the database. The pay page wakes them while it shows.
+A plan change is a Stripe subscription schedule that starts the new plan when the paid time ends. In the free days the plan is swapped at once and the last free day stays.
+Way back: put the page of 0ee2c06 back. Keep the new functions while a change waits, because they are what drops it when a member cancels. Leave the database.
+
 ## The way back
 
 - **Page:** put the last page before the merge back. The old one-year page then works as before.

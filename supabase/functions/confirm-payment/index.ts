@@ -2,11 +2,12 @@
 // Called when the customer returns from Stripe. It checks the payment directly with Stripe,
 // so the plan starts even if the webhook has not arrived yet. It also takes in a new card.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { mailStarted, stripe, sync } from '../_shared/stripe.ts';
+import { later, mailStarted, stripe, sync } from '../_shared/stripe.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Max-Age': '7200',
 };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -19,18 +20,17 @@ Deno.serve(async (req) => {
     const svc = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const auth = req.headers.get('Authorization') || '';
     const userClient = createClient(url, anon, { global: { headers: { Authorization: auth } } });
-    const { data: { user } } = await userClient.auth.getUser();
-    if (!user) return json({ error: 'Please sign in first.' }, 401);
-
     const body = await req.json().catch(() => ({}));
     const sessionId = String(body.session_id || '');
     if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) return json({ error: 'Invalid payment reference.' }, 400);
 
     const key = Deno.env.get('STRIPE_SECRET_KEY');
     if (!key) return json({ error: 'Payment is not connected.' }, 503);
-    const r = await fetch('https://api.stripe.com/v1/checkout/sessions/' + sessionId, {
-      headers: { Authorization: 'Bearer ' + key },
-    });
+    const [{ data: { user } }, r] = await Promise.all([
+      userClient.auth.getUser(),
+      fetch('https://api.stripe.com/v1/checkout/sessions/' + sessionId, { headers: { Authorization: 'Bearer ' + key } }),
+    ]);
+    if (!user) return json({ error: 'Please sign in first.' }, 401);
     const s = await r.json();
     if (!r.ok) return json({ error: 'Could not check the payment. Try again.' }, 502);
     if ((s.client_reference_id || (s.metadata && s.metadata.member_id)) !== user.id) {
@@ -39,9 +39,15 @@ Deno.serve(async (req) => {
     const admin = createClient(url, svc);
     if (s.mode === 'subscription') {
       if (s.status !== 'complete' || !s.subscription) return json({ error: 'Payment is not complete yet.' }, 402);
+      // Stripe's own message is often here first. Then the plan is already open.
+      const [a, b] = await Promise.all([
+        admin.from('subscriptions').select('id').eq('member_id', user.id).eq('payment_ref', s.subscription).gt('expires_at', new Date().toISOString()).maybeSingle(),
+        admin.from('stripe_subscriptions').select('status').eq('id', s.subscription).maybeSingle(),
+      ]);
+      if (a.data && b.data) return json({ ok: true, trial: b.data.status === 'trialing' });
       const r = await sync(admin, s.subscription);
       if (!r || r.gone) return json({ error: 'Could not activate. Try again.' }, 500);
-      if (r.isNew) await mailStarted(admin, r);
+      if (r.isNew) await later(mailStarted(admin, r));
       return json({ ok: true, trial: r.sub.status === 'trialing' });
     }
     if (s.mode === 'setup') { // a new card for the running plan
@@ -50,6 +56,10 @@ Deno.serve(async (req) => {
       const sub = await stripe('subscriptions/' + s.metadata.subscription);
       if (!card || sub.metadata?.member_id !== user.id) return json({ error: 'The card was not saved.' }, 402);
       await stripe('subscriptions/' + sub.id, { default_payment_method: card });
+      // A plan change that waits keeps its own note of the card.
+      if (sub.schedule) {
+        try { await stripe('subscription_schedules/' + (sub.schedule.id || sub.schedule), { 'default_settings[default_payment_method]': card }); } catch (e) { console.error('confirm-payment schedule', String(e)); }
+      }
       let paid = true;
       // A payment that failed is tried once more now, with the new card.
       if (['past_due', 'unpaid'].includes(sub.status) && sub.latest_invoice) {
