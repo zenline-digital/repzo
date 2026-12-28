@@ -150,7 +150,7 @@ button,input,select,textarea{font-family:inherit}
 .z-rw{display:flex;align-items:center;gap:12px;padding:10px 0;border:0;border-bottom:1px solid #26262c;width:100%;background:none;color:inherit;text-align:start;font-size:15px}
 button.z-rw{cursor:pointer}.z-rw:last-child{border-bottom:0}
 .z-rw>img,.z-noimg{width:56px;height:56px;border-radius:12px;object-fit:cover;object-position:23% 50%;background:#fff;flex:none}.z-noimg{background:var(--card2);display:grid;place-items:center;color:var(--muted)}
-.z-rw>span{flex:1;min-width:0}.z-rw b{display:block;font-size:15.5px;line-height:1.25;font-weight:700}.z-rw small{font-size:13.5px;color:#a5a5ae;display:block}.z-rw em{font-style:normal;text-align:end;flex:none}.z-rw small.up,.z-up{color:var(--green)!important}
+.z-rw>span{flex:1;min-width:0}.z-rw>span.z-noimg{flex:none}.z-rw b{display:block;font-size:15.5px;line-height:1.25;font-weight:700}.z-rw small{font-size:13.5px;color:#a5a5ae;display:block}.z-rw em{font-style:normal;text-align:end;flex:none}.z-rw small.up,.z-up{color:var(--green)!important}
 .z-tl{display:flex;gap:10px;margin-top:12px}.z-tl>*{flex:1;background:#2a0f0f;border:0;border-radius:18px;padding:13px 14px;color:#f1d3d1;text-align:start;font-size:14.5px;line-height:1.3}
 .z-tl b{display:block;font-size:33px;line-height:1.1;font-weight:850;font-stretch:112%;color:#fff}.z-tl b small{font-size:18px}
 .z-qk{display:flex;gap:10px;margin-top:12px}.z-qk>*{flex:1;background:var(--card2);border:0;border-radius:16px;padding:13px;color:var(--text);text-align:start;font-size:15px;font-weight:700;line-height:1.25;cursor:pointer;min-height:84px}
@@ -704,7 +704,7 @@ function startWorkout(short){
   p.nextOn=null;UI.short=false;UI.look=false;
   u.active={idx:n,week:Math.floor(n/plan.days)+1,day:tpl.name,startedAt:Date.now(),short:items!==tpl.items,
     items:items.map(it=>({ex:it.ex,sets:it.sets,reps:it.reps,rest:it.rest,note:it.note||'',status:'pending',pain:false,logged:[]}))};
-  UI.f={};UI.pi=null;UI.rest=null;UI.hold=null;UI.setTimer=null;saveDB();go('workout');
+  withEnds(u.active);UI.f={};UI.pi=null;UI.rest=null;UI.hold=null;UI.setTimer=null;saveDB();go('workout');
 }
 function itemPlanKg(u,item){return suggest(u,item).kg;}
 function doneAsPlanned(i){
@@ -732,6 +732,7 @@ function finishWorkout(){
   if(!loggedAny&&res!=='none') res='none';
   const rec={id:newRecId(),idx:a.idx,week:a.week,day:a.day,custom:!!a.custom,short:!!a.short,date:todayStr(),minutes:Math.min(240,Math.max(1,Math.round((Date.now()-a.startedAt)/60000))),status:res,notes:(UI.f.notes||'').trim(),
     items:a.items.map(i=>({ex:i.ex,status:i.status,pain:!!i.pain,sets:i.logged||[],...(i.memo?{memo:i.memo}:{})}))};
+  if(a.cool&&a.cool.st==='done') rec.items.push({ex:'cardio',status:'done',pain:false,sets:[{reps:a.cool.min,kg:null}],kind:a.cool.kind});   /* minutes, not lifting */
   u.sessions.push(rec);u.active=null;UI.f={};UI.pi=null;UI.rest=null;UI.hold=null;saveDB();
   UI.ok=tx('Workout saved. Well done.','تم حفظ التمرين. أحسنت.');
   go('home',true);
@@ -1194,7 +1195,7 @@ SCREENS.home=()=>{
   let top,list='';
   if(a){
     const left=a.items.filter(x=>x.status==='pending').length;
-    top=hero(heroPic(p,a.idx||0),tx('You are in the middle of it','تمرينك جارٍ'),esc(dayT(a.day)),left?tx(exN(left)+' left','بقي '+exN(left)):tx('All exercises done','كل التمارين منجزة'),`<button class="z-go" onclick="go('workout')">${tx('Continue workout','متابعة التمرين')}</button>`);
+    top=hero(heroPic(p,a.idx||0),tx('You are in the middle of it','تمرينك جارٍ'),esc(dayT(a.day)),a.warm&&a.warm.st==='open'?tx('Warm-up first','الإحماء أولاً'):left?tx(exN(left)+' left','بقي '+exN(left)):a.cool&&a.cool.st==='open'?tx('Only the walk or ride is left','بقي المشي أو الدراجة فقط'):tx('All exercises done','كل التمارين منجزة'),`<button class="z-go" onclick="go('workout')">${tx('Continue workout','متابعة التمرين')}</button>`);
   } else if(finished){
     top=hero(heroPic(p,0),tx('Program complete','اكتمل البرنامج'),tx('You finished it','أنهيت البرنامج'),tx('All '+planTotal(plan)+' workouts are done. Look at how far you came, then start the next one.','أنجزت كل التمارين وعددها '+planTotal(plan)+'. شاهد تقدمك ثم ابدأ البرنامج التالي.'),`<button class="z-go" onclick="startNextProgram()">${tx('Start my next program','ابدأ برنامجي التالي')}</button><button class="z-go line" onclick="go('progress')">${tx('See my progress','عرض تقدمي')}</button>`);
   } else if(did.length){
@@ -1202,7 +1203,7 @@ SCREENS.home=()=>{
     top=hero(heroPic(p,n+1),tx('Done for today','أنجزت تمرين اليوم'),esc(dayT(d.day||'')),`${mins?minN(mins)+tx(' of training. ',' من التدريب. '):''}${tx('Rest is part of the plan.','الراحة جزء من البرنامج.')}`,`<button class="z-go line" onclick="go('before')">${tx('Next: ','التالي: ')}${esc(dayT(tpl.name))}</button>`);
   } else {
     top=hero(heroPic(p,n),later?tx('Planned for ','مخطط ليوم ')+nearMid(later):fresh?tx('Your first workout','تمرينك الأول'):where,esc(dayT(tpl.name)),`${esc(muscleWords(tpl.items))}<br>${size}`,`<button class="z-go" onclick="startWorkout()">${later?tx('Start it today','ابدأه اليوم'):fresh?tx('Start my first workout','ابدأ تمريني الأول'):tx('Start workout','ابدأ التمرين')}</button>`,"go('before')");
-    list=`<h2 class="z-sec">${tx('In this workout','في هذا التمرين')}</h2><div class="z-card z-ls">${planRows(u,tpl.items)}</div>`;
+    list=`<h2 class="z-sec">${tx('In this workout','في هذا التمرين')}</h2><div class="z-card z-ls">${warmRow()}${planRows(u,tpl.items)}${coolRow(tpl.items)}</div>`;
   }
   const wins=fresh?`<div class="z-card" style="margin-top:12px"><b>${tx('Start light today','ابدأ بأوزان خفيفة')}</b><p>${tx('The first weights are only a guess. If one feels heavy, go lower. Repzo uses what you log to suggest the next step.','الأوزان الأولى مجرد تقدير. إذا شعرت أن وزناً ما ثقيل فخفّفه. يستخدم Repzo ما تسجّله ليقترح الخطوة التالية.')}</p></div>`
     :`<div class="z-tl"><button onclick="go('progress')"><b>${rows}</b>${rowWord(rows)}</button>${best?`<button onclick="openLog('${best.id}')"><b>${num1(toUnit(best.v))}<small> ${uL()}</small></b>${tx('best ','أفضل ')}${esc(UI.lang==='ar'?L(EXID[best.id].n):L(EXID[best.id].n).toLowerCase())}${best.up>0?tx(', up ','، زيادة ')+num1(toUnit(best.up)):''}</button>`:''}</div>`;
@@ -1234,7 +1235,7 @@ SCREENS.before=()=>{
   ${msgHTML()}
   ${sh?`<div class="z-seg"><button class="${short?'':'on'}" onclick="UI.short=false;render()"><b>${tx('Full','كامل')}</b>${exN(tpl.items.length)}${tx(', ','، ')}${minN(estMinutes(tpl))}</button><button class="${short?'on':''}" onclick="UI.short=true;render()"><b>${tx('Short on time','وقتي قصير')}</b>${exN(sh.length)}${tx(', ','، ')}${minN(estMinutes({items:sh}))}</button></div>`:''}
   <h2 class="z-sec">${tx('You need','تحتاج إلى')}</h2><div class="z-chips">${gear.length?gear.map(g=>`<span>${g}</span>`).join(''):`<span>${tx('Nothing, only your body','لا شيء، جسمك فقط')}</span>`}</div>
-  <h2 class="z-sec">${tx('Your exercises','تمارينك')}</h2><div class="z-card z-ls">${planRows(u,items)}</div>
+  <h2 class="z-sec">${tx('Your exercises','تمارينك')}</h2><div class="z-card z-ls">${warmRow()}${planRows(u,items)}${coolRow(items)}</div>
   <div class="z-qk"><button onclick="openSheet({type:'move'})">${zi('cal')}${later?tx('Planned for ','مخطط ليوم ')+nearMid(p.nextOn):tx('Move to another day','انقله إلى يوم آخر')}</button><button onclick="sharePlan()">${zi('share')}${tx('Share','مشاركة')}</button></div>
   <button class="z-go" onclick="startWorkout(${short})">${tx('Start workout','ابدأ التمرين')}</button>`;
 };
@@ -1288,7 +1289,7 @@ function startPartsWorkout(){
   if(u.active) return go('workout');
   if(!items.length) return fail(tx('Pick at least one exercise.','اختر تمريناً واحداً على الأقل.'));
   const ps=PARTS.filter(p=>picks().some(x=>x.part===p.k)).map(L);
-  u.active={idx:u.sessions.filter(x=>!x.custom).length,week:0,custom:true,day:joinList(ps.slice(0,3).map((x,i)=>i&&UI.lang!=='ar'?x.toLowerCase():x)),startedAt:Date.now(),items};
+  u.active={idx:u.sessions.filter(x=>!x.custom).length,week:0,custom:true,day:joinList(ps.slice(0,3).map((x,i)=>i&&UI.lang!=='ar'?x.toLowerCase():x)),startedAt:Date.now(),items};withEnds(u.active);
   UI.f={};UI.pi=null;UI.rest=null;UI.hold=null;UI.setTimer=null;UI.look=false;UI.picks=[];saveDB();go('workout');
 }
 const bodyMap=(u,k)=>{const s=bodySex(u);return `<div class="z-map${k?'':' all'}" onclick="bodyTap(event)"><img src="images/body/base_${s}.webp" alt="${tx('Body from the front and the back. Tap a muscle.','الجسم من الأمام والخلف. اضغط عضلة.')}">${(k?[k]:PARTS.map(p=>p.k)).map(x=>`<img src="images/body/${x}_${s}.webp" alt="">`).join('')}<span>${tx('Front','الأمام')}</span><span>${tx('Back','الخلف')}</span></div>`;};
@@ -1313,6 +1314,62 @@ SCREENS.parts=()=>{
   ${navHTML()}`;
 };
 
+/* ---- Warm-up before every workout, and an easy walk or ride after it ----
+   Both live beside the exercises (active.warm, active.cool), so they never count as sets, weights or best lifts.
+   A day that already has cardio in the plan keeps that one and gets no extra walk. A workout that was open before this came gets neither. */
+const WARM_MIN=5,COOL_MIN=15;
+const WARM=[
+  {en:'Wrists and elbows',ar:'المعصمان والمرفقان',s:40,on:['arms'],how:{en:'Circle your wrists both ways, then slowly bend and straighten your elbows.',ar:'أدِر معصميك في الاتجاهين، ثم اثنِ مرفقيك وافردهما ببطء.'}},
+  {en:'Arm circles',ar:'دوائر الذراعين',s:60,half:{en:'Now the other way',ar:'الآن في الاتجاه الآخر'},on:['shoulders','arms'],how:{en:'Arms out to the sides. Start with small circles and make them bigger. Change direction halfway.',ar:'افتح ذراعيك إلى الجانبين. ابدأ بدوائر صغيرة ثم كبّرها. غيّر الاتجاه في المنتصف.'}},
+  {en:'Hip circles',ar:'دوائر الورك',s:60,half:{en:'Now the other way',ar:'الآن في الاتجاه الآخر'},on:['glutes','core'],how:{en:'Hands on your hips, feet apart. Draw slow, wide circles with your hips. Change direction halfway.',ar:'ضع يديك على وركيك وباعد قدميك. ارسم دوائر واسعة وبطيئة بوركيك. غيّر الاتجاه في المنتصف.'}},
+  {en:'Leg swings',ar:'أرجحة الساق',s:60,half:{en:'Now the other leg',ar:'الآن الساق الأخرى'},on:['quads','hamstrings'],how:{en:'Hold a wall. Swing one leg forward and back, low and relaxed. Change legs halfway.',ar:'استند إلى حائط. أرجح ساقاً إلى الأمام والخلف بهدوء دون رفعها كثيراً. بدّل الساق في المنتصف.'}},
+  {en:'10 push-ups',ar:'10 ضغطات',s:0,ex:'pushup',how:{en:'Slow and controlled. If that is too hard, do them against a wall.',ar:'ببطء وتحكّم. إذا كان ذلك صعباً فأدِّها على الحائط.'}}
+];
+const hasCardio=items=>items.some(x=>x.ex==='cardio');
+const withEnds=a=>{a.warm={st:'open',s:0,end:0};if(!hasCardio(a.items)) a.cool={st:'open',kind:'',end:0};return a;};
+const endMinutes=items=>items.length?WARM_MIN+(hasCardio(items)?0:COOL_MIN):0;
+const warmRow=()=>`<div class="z-rw"><span class="z-noimg">${zi('body')}</span><span><b>${tx('Warm-up','الإحماء')}</b><small>${tx('Arms, hips, legs and push-ups, about '+WARM_MIN+' minutes','الذراعان والورك والساقان والضغط، حوالي '+minN(WARM_MIN))}</small></span></div>`;
+const coolRow=items=>hasCardio(items)?'':`<div class="z-rw"><span class="z-noimg">${zi('chart')}</span><span><b>${tx('Walk or cycle','مشي أو دراجة')}</b><small>${tx(COOL_MIN+' minutes at an easy pace','15 دقيقة بوتيرة مريحة')}</small></span></div>`;
+function buzz(){try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}}
+function warmGo(k){const w=me().active.warm;w.s=k;w.end=WARM[k].s?Date.now()+WARM[k].s*1000:0;w.turn=false;saveDB();render();window.scrollTo(0,0);}
+function warmEnd(st){const w=me().active.warm;w.st=st;w.end=0;UI.pi=null;UI.look=false;UI.setTimer=null;saveDB();render();window.scrollTo(0,0);}
+function coolGo(kind){const c=me().active.cool;c.kind=kind;c.end=Date.now()+COOL_MIN*60000;saveDB();render();window.scrollTo(0,0);}
+function coolEnd(st){const c=me().active.cool,left=c.end?Math.max(0,c.end-Date.now()):COOL_MIN*60000;c.min=st==='done'?Math.max(1,Math.round(COOL_MIN-left/60000)):0;c.st=st;c.end=0;saveDB();render();window.scrollTo(0,0);}
+function endTimers(a){
+  const w=a.warm,c=a.cool;
+  if(w&&w.st==='open'&&w.end){
+    const st=WARM[w.s],left=w.end-Date.now(),t=document.getElementById('warmLeft');if(t) t.textContent=mmss(left);setRing('warmLeft',left/(st.s*1000));
+    if(st.half&&!w.turn&&left<=st.s*500&&left>0){w.turn=true;saveDB();buzz();redraw();}
+    if(left<=0){buzz();warmGo(w.s+1);}
+  }
+  if(c&&c.st==='open'&&c.end){
+    const left=c.end-Date.now(),t=document.getElementById('coolLeft');if(t) t.textContent=mmss(left);setRing('coolLeft',left/(COOL_MIN*60000));
+    if(left<=0){buzz();coolEnd('done');}
+  }
+}
+function warmScreen(u,a,head){
+  const w=a.warm,k=w.s,st=WARM[k],sex=bodySex(u),run=!!w.end;
+  const pic=st.ex?`<button class="z-pic" onclick="openSheet({type:'ex',id:'${st.ex}'})" aria-label="${tx('How to do it','طريقة الأداء')}"><img src="${exImg(st.ex,u.profile.sex||'male','pos2')}" alt=""></button>`
+    :`<div class="z-map" style="max-width:250px;cursor:default" aria-hidden="true"><img src="images/body/base_${sex}.webp" alt="">${st.on.map(x=>`<img src="images/body/${x}_${sex}.webp" alt="">`).join('')}<span>${tx('Front','الأمام')}</span><span>${tx('Back','الخلف')}</span></div>`;
+  const list=WARM.map((x,n)=>`<div class="z-rw" style="min-height:44px${n===k?';color:#fff':';color:#a5a5ae'}"><span><b>${L(x)}</b></span>${n<k?`<i style="color:var(--green)">${Z_TICK}</i>`:`<small>${x.s?tx(x.s+' seconds',x.s+' ثانية'):''}</small>`}</div>`).join('');
+  return `${head}${pic}<h1 class="z-nm">${L(st)}</h1><p class="z-mu">${tx('Warm-up, '+(k+1)+' of '+WARM.length,'الإحماء، '+(k+1)+' من '+WARM.length)}</p>
+  ${st.s?`<div class="z-rest go">${zRing('warmLeft',run?(w.end-Date.now())/(st.s*1000):1,run?mmss(w.end-Date.now()):mmss(st.s*1000))}<span><b>${w.turn&&run?L(st.half):run?tx('Keep moving','استمر بالحركة'):tx('Ready?','مستعد؟')}</b>${L(st.how)}</span></div>`:`<p class="z-hint" style="font-size:16px">${L(st.how)}</p>`}
+  ${st.ex?`<button class="z-go" onclick="warmEnd('done')">${tx('Done, start my workout','تم، ابدأ تمريني')}</button><button class="z-go line" onclick="openSheet({type:'ex',id:'wall_pushup'})">${tx('Show me the wall push-up','أرني الضغط على الحائط')}</button>`
+    :run?`<button class="z-go line" onclick="warmGo(${k+1})">${tx('Next','التالي')}</button>`:`<button class="z-go" onclick="warmGo(${k})">${k?tx('Continue','متابعة'):tx('Start the warm-up','ابدأ الإحماء')}</button>`}
+  <button class="z-go line" onclick="warmEnd('skipped')">${tx('Skip the warm-up','تخطَّ الإحماء')}</button>
+  <div class="z-card z-ls" style="margin-top:14px">${list}</div>
+  <p class="z-hint">${tx('Slow and easy. If something hurts, leave it out.','ببطء وهدوء. إذا آلمك شيء فاتركه.')}</p>`;
+}
+function coolScreen(u,a,head){
+  const c=a.cool,run=!!c.end,gym=u.profile.mode==='gym',walk=gym?tx('Walk on the treadmill','امشِ على جهاز المشي'):tx('Walk, outside or on the spot','امشِ في الخارج أو في مكانك'),bike=tx('Cycle','اركب الدراجة');
+  return `${head}<h1 class="z-nm" style="font-size:31px;margin-top:20px">${run?(c.kind==='bike'?bike:walk):tx('Finish with 15 minutes easy','اختم بـ 15 دقيقة خفيفة')}</h1><p class="z-mu">${tx('Easy pace. You should still be able to talk.','وتيرة مريحة. يجب أن تستطيع الكلام أثناءها.')}</p>
+  ${zRing('coolLeft',run?(c.end-Date.now())/(COOL_MIN*60000):1,run?mmss(c.end-Date.now()):mmss(COOL_MIN*60000),1)}
+  ${run?`<button class="z-go line" onclick="coolEnd('done')">${tx('I finished early','انتهيت مبكراً')}</button>`:`<button class="z-go" onclick="coolGo('walk')">${walk}</button><button class="z-go" onclick="coolGo('bike')">${bike}</button>`}
+  <button class="z-go line" onclick="coolEnd('skipped')">${tx('Skip it today','تخطَّه اليوم')}</button>
+  <p class="z-hint" style="text-align:center">${tx('All your exercises are done and saved on this phone.','كل تمارينك منجزة ومحفوظة على هذا الهاتف.')}</p>
+  <button class="z-tx" style="display:block;margin:0 auto" onclick="UI.look=true;render()">${tx('Look at my sets again','راجع مجموعاتي')}</button>`;
+}
+
 /* ---- Workout player: timers, sets, rest, cardio ---- */
 const mmss=ms=>{const t=Math.max(0,Math.floor(ms/1000));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');};
 const restSecs=s=>{const m=String(s||'').match(/\d+/);const n=m?+m[0]:60;return /min/.test(String(s||''))?n*60:n;};
@@ -1328,7 +1385,7 @@ function estMinutes(a){
     if(it.ex==='cardio'){secs+=(rangeOf(it.reps)[0]||20)*60;return;}
     secs+=it.sets*(40+restSecs(it.rest));
   });
-  return Math.round(secs/60);
+  return Math.round(secs/60)+endMinutes(a.items);
 }
 /* Redraw without losing what the member is typing. */
 function redraw(){
@@ -1337,6 +1394,7 @@ function redraw(){
 }
 function updateTimers(){
   const u=me(); if(!u||!u.active) return;
+  endTimers(u.active); if(!u.active) return;
   const el=document.getElementById('elapsed'); if(el) el.textContent=mmss(Date.now()-u.active.startedAt);
   if(UI.rest&&!UI.rest.done){
     const left=UI.rest.end-Date.now();
@@ -1585,13 +1643,18 @@ const setTxt=(id,s)=>hasKg(id)&&s.kg!=null?num1(toUnit(s.kg))+' '+uL()+tx(', ','
 SCREENS.workout=()=>{
   const u=me();
   if(!u.active) return SCREENS.home();
-  const a=u.active,sex=u.profile.sex||'male';
+  const a=u.active,sex=u.profile.sex||'male',W=a.warm,C=a.cool;
+  const ends=(x,y)=>x?`<i class="${x.st==='skipped'?'sk':''}"><u style="width:${x.st==='done'?100:x.st==='skipped'?0:y}%"></u></i>`:'';
+  const bar=()=>`<div class="z-pr">${ends(W,W&&Math.round(W.s/WARM.length*100))}${a.items.map(x=>`<i class="${x.status==='skipped'?'sk':''}"><u style="width:${x.status==='skipped'?0:x.status!=='pending'?100:Math.round((x.logged||[]).length/Math.max(1,x.sets)*100)}%"></u></i>`).join('')}${ends(C,0)}</div>`;
+  const top=t=>`<div class="z-bar"><button class="z-ib" aria-label="${tx('Leave the workout','اترك التمرين')}" onclick="openSheet({type:'leave'})">${zi('x')}</button><b>${t}</b><time id="elapsed">${mmss(Date.now()-a.startedAt)}</time></div>${bar()}${msgHTML()}`;
+  if(W&&W.st==='open') return warmScreen(u,a,top(tx('Warm-up','الإحماء')));
   if(UI.pi==null||UI.pi<0||UI.pi>=a.items.length) UI.pi=firstOpen(a);
   const i=UI.pi,it=a.items[i],ex=EXID[it.ex]||{n:{en:it.ex,ar:it.ex},cue:{en:'',ar:''},hl:[],eq:0,time:0,easier:null};
   const cardio=it.ex==='cardio',hold=!!ex.time&&!cardio,k=(it.logged||[]).length,[lo,hi]=rangeOf(it.reps);
   const allDone=a.items.every(x=>x.status!=='pending'),open=it.status==='pending';
   const head=`<div class="z-bar"><button class="z-ib" aria-label="${tx('Leave the workout','اترك التمرين')}" onclick="openSheet({type:'leave'})">${zi('x')}</button><b><button onclick="openSheet({type:'list'})">${tx('Exercise '+(i+1)+' of '+a.items.length,'التمرين '+(i+1)+' من '+a.items.length)}${zi('down')}</button></b><time id="elapsed">${mmss(Date.now()-a.startedAt)}</time></div>
-  <div class="z-pr">${a.items.map(x=>`<i class="${x.status==='skipped'?'sk':''}"><u style="width:${x.status==='skipped'?0:x.status!=='pending'?100:Math.round((x.logged||[]).length/Math.max(1,x.sets)*100)}%"></u></i>`).join('')}</div>${msgHTML()}`;
+  ${bar()}${msgHTML()}`;
+  if(allDone&&!UI.look&&C&&C.st==='open') return coolScreen(u,a,top(tx('Walk or cycle','مشي أو دراجة')));
   if(allDone&&!UI.look){
     const sets=a.items.reduce((s,x)=>s+(x.ex==='cardio'?0:(x.logged||[]).length),0),kg=a.items.reduce((s,x)=>s+(x.logged||[]).reduce((q,y)=>q+(y.kg||0)*(+y.reps||0),0),0);
     const wins=a.items.map(x=>{const h=exHist(u,x.ex),b=h.length?Math.max(...h.map(q=>q.v)):0,v=(x.logged||[]).length?(hasKg(x.ex)?Math.max(...x.logged.map(q=>q.kg||0)):Math.max(...x.logged.map(q=>+q.reps||0))):0;return b&&v>b?`<div class="z-rw">${zThumb(x.ex,sex)}<span><b>${esc(L(EXID[x.ex].n))}</b><small>${tx('New best','أفضل رقم جديد')}</small></span><em><b>${valTxt(x.ex,v)}</b><small class="up">${tx('was ','كان ')}${valTxt(x.ex,b)}</small></em></div>`:'';}).join('');
@@ -1635,7 +1698,7 @@ SCREENS.workout=()=>{
       <div class="z-tri"><button onclick="openSheet({type:'ex',id:'${it.ex}'})">${zi('q')}${tx('How to','الطريقة')}</button><button onclick="openSheet({type:'swap',i:${i}})">${zi('swap')}${tx('Swap','بدّل')}</button><button class="${it.pain?'on':''}" onclick="openSheet({type:'hurt',i:${i}})">${zi('hurt')}${tx('It hurts','يؤلمني')}</button></div>
       <button class="z-memo" onclick="UI.f.memo=me().active.items[${i}].memo||'';UI.sheet={type:'memo',i:${i}};render()">${it.memo?`<b>${tx('Your note','ملاحظتك')}</b>${esc(it.memo)}`:tx('Write a note for next time','اكتب ملاحظة للمرة القادمة')}</button>`;
   }
-  return `${head}${body}${allDone?`<button class="z-go" onclick="UI.look=false;render();window.scrollTo(0,0)">${tx('Back to finish','العودة للإنهاء')}</button>`:!open?`<button class="z-go" onclick="jumpTo(${nextPending(a,i)})">${tx('Next exercise','التمرين التالي')}</button>`:''}`;
+  return `${head}${body}${allDone?`<button class="z-go" onclick="UI.look=false;render();window.scrollTo(0,0)">${C&&C.st==='open'?tx('Back to the walk','العودة إلى المشي'):tx('Back to finish','العودة للإنهاء')}</button>`:!open?`<button class="z-go" onclick="jumpTo(${nextPending(a,i)})">${tx('Next exercise','التمرين التالي')}</button>`:''}`;
 };
 
 function zSheets(s){
