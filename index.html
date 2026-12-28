@@ -219,6 +219,13 @@ button.z-rw{cursor:pointer}.z-rw:last-child{border-bottom:0}
 .inplan .amt small{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:3px}
 .inpay{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:9px 0;border-bottom:1px solid var(--line)}
 .inpay span{color:var(--muted)}
+.inpay b{text-align:end}
+.incopy{display:flex;align-items:center;gap:10px;background:#0d0d10;border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 12px;margin:8px 0 2px}
+[dir=rtl] .incopy{padding:6px 12px 6px 6px}
+.incopy b{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px;user-select:all;-webkit-user-select:all}
+.incopy .btn{min-height:44px;min-width:76px}
+.insteps{margin:10px 0 0;padding-inline-start:20px;font-size:15px;line-height:1.5}.insteps li{margin:0 0 12px}.insteps li::marker{color:var(--red2);font-weight:800}
+.inqr{display:block;width:100%;max-width:300px;aspect-ratio:720/920;margin:10px auto;border-radius:14px;background:#fff}
 </style>
 </head>
 <body>
@@ -1243,7 +1250,7 @@ SCREENS.home=()=>{
   return `${zHead()}
   <div class="z-h1">${tx('Hi','أهلاً')} ${esc((u.name||'').split(' ')[0])}</div>
   ${msgHTML()?`<div style="margin:-4px 0 12px">${msgHTML()}</div>`:''}
-  ${newsCard(u)}${weekRow(u)}
+  ${newsCard(u)}${inEndCard()}${weekRow(u)}
   ${top}
   <h2 class="z-sec row2">${tx('Train a body part','درّب عضلة معينة')}<button class="z-tx" onclick="openPart(UI.part)">${tx('Choose by name','اختر بالاسم')}</button></h2><div class="z-card" style="padding:12px">${bodyMap(u,'')}<p style="text-align:center;margin:8px 0 0">${tx('Tap a muscle to see all its exercises.','اضغط عضلة لترى كل تمارينها.')}</p></div>
   ${list}
@@ -1879,7 +1886,7 @@ SCREENS.custom=()=>{
 };
 SCREENS.subscribe=()=>{
   const f=UI.f;
-  if(inIndia()) return indiaPlansHTML();
+  if(inShow()) return indiaHTML();
   return `${topHTML()}
   <h1>${tx('Are you a THUGFIT customer?','هل أنت عميل THUGFIT؟')}</h1>
   <p style="font-size:14px;line-height:1.5">${tx('Buy from THUGFIT and you will receive a code. Enter it here to get 1 year of the app free.','اشترِ من THUGFIT وستستلم رمزاً. أدخله هنا لتحصل على سنة من التطبيق مجاناً.')}</p>
@@ -2213,7 +2220,7 @@ function sheetHTML(){
    ROUTING + RENDER
    ===================================================================== */
 const PUBLIC=['welcome','signup','verify','login','forgot'];
-const APP=['before','log','acct','home','program','progress','profile','workout','onboard','stop','parts','finish','custom','subscribe'];
+const APP=['before','log','acct','home','program','progress','profile','workout','onboard','stop','parts','finish','custom','subscribe','upi'];
 function route(){
   if(UI.screen==='legal') return;
   if(UI.recovery){ UI.screen='newpass'; return; }
@@ -2228,6 +2235,7 @@ function route(){
   }
   if(!u.profile.setupDone){ if(UI.screen!=='onboard'&&UI.screen!=='stop') UI.screen='onboard'; return; }
   if(UI.subLoaded&&UI.sub&&UI.sub.active&&UI.screen==='subscribe'){ UI.screen='home'; }
+  if(UI.screen==='upi'&&!(UI.sub&&UI.sub.active&&inShow())) UI.screen=UI.sub&&UI.sub.active?'profile':'subscribe';
   if(UI.subLoaded&&!(UI.sub&&UI.sub.active)&&!['subscribe','profile','acct','legal','finish'].includes(UI.screen)){ UI.screen='subscribe'; }
   if(PUBLIC.includes(UI.screen)||UI.screen==='onboard'||UI.screen==='stop'){ if(UI.screen!=='stop') UI.screen='home'; }
   if(!APP.includes(UI.screen)) UI.screen='home';
@@ -2327,6 +2335,7 @@ async function syncMemberProfile(u){
     marketing_accepted:!u.consent.marketingOptOut,
     marketing_accepted_at:(u.consent.marketingOptOut||u.consent.marketing||todayStr())+'T00:00:00Z'};
   await sb.from('members').update(payload).eq('id',u.id);
+  if(u.country==='IN'&&!UI.inSet){ await loadIndia(u.id); if(UI.inSet) render(); }   /* the server shows the UPI ID only after it knows the country */
   if(!u.profile.consentsSaved){
     const rows=[['terms',u.consent.terms],['privacy',u.consent.privacy],['health',u.consent.health],['marketing',u.consent.marketing]]
       .filter(r=>r[1]).map(([t,d])=>({member_id:u.id,consent_type:t,granted:true,granted_at:d+'T00:00:00Z'}));
@@ -2390,8 +2399,8 @@ async function loadSub(id){
   const {data,error}=await sb.from('subscriptions').select('plan,expires_at').eq('member_id',memberId).order('expires_at',{ascending:false}).limit(1);
   const row=!error&&data&&data[0];
   UI.sub=row?{active:new Date(row.expires_at)>new Date(),expires:row.expires_at,plan:row.plan}:{active:false,expires:null,plan:null};
-  if(inIndia()) await loadIndiaSubs(memberId);
-  else loadIndiaSubs(memberId).then(()=>{ if(UI.inSubs.length) render(); });
+  if(UI.inWho!==memberId){ UI.inWho=memberId; UI.inSet=null; UI.inPays=[]; UI.inFix=UI.inPlans=false; }   /* another member signed in on this device */
+  if((DB.users.find(x=>x.id===memberId)||{}).country==='IN') await loadIndia(memberId);
   UI.subLoaded=true;
   render();
 }
@@ -2413,114 +2422,194 @@ async function payNow(){
   window.location.href=data.url;
 }
 /* =====================================================================
-   INDIA PLANS (rupees, UPI AutoPay through Razorpay)
-   Only members whose country is India and whose mobile number is Indian (+91) see these.
-   Everyone else keeps the AED plan. A rupee plan that is already running stays, whatever the number is later.
+   INDIA PLANS (rupees, paid by direct UPI)
+   The member pays the UPI ID shown here, then sends the 12-digit reference. An admin checks the bank and approves.
+   Only members whose country is India and whose mobile number is Indian (+91) see these, and only while a UPI ID
+   is saved on the admin page. Everyone else keeps the AED plan.
    Keep the amounts the same as PLANS in supabase/functions/_shared/india.ts.
    ===================================================================== */
 const IN_PLANS={
-  in_launch:{first:199,renew:99,months:3,every:'month'},
-  in_yearly:{renew:799,freeDays:7,every:'year'},
-  in_monthly:{renew:99,freeDays:7,every:'month'}
+  in_monthly:{price:99,months:1},   /* shown only while it is on in the admin page */
+  in_launch:{price:199,months:3},   /* first paid plan only */
+  in_yearly:{price:799,months:12}
 };
 const inIndia=()=>{const u=me();return !!u&&u.country==='IN'&&/^\+91\d{10}$/.test(String(u.phone||'').replace(/[\s-]/g,''));};
+const inOpen=()=>!!(UI.inSet&&UI.inSet.upi_id);
+const inPay=s=>(UI.inPays||[]).find(x=>s.includes(x.status));
+/* A payment under way keeps its screen, whatever is changed in the settings later */
+const inShow=()=>!!inPay(['waiting'])||(inIndia()&&inOpen());
 /* India chosen, but with another country's number: the AED plan, and why */
-const inWhyAed=()=>{const u=me();return u&&u.country==='IN'&&!inIndia()?`<p>${tx('Rupee plans are for Indian mobile numbers (+91). Your number is from another country, so you see the UAE plan.','خطط الروبية لأرقام الجوال الهندية (+91). رقمك من دولة أخرى، لذلك تظهر لك خطة الإمارات.')}</p>`:'';};
+const inWhyAed=()=>{const u=me();return u&&u.country==='IN'&&!inIndia()&&inOpen()?`<p>${tx('Rupee plans are for Indian mobile numbers (+91). Your number is from another country, so you see the UAE plan.','خطط الروبية لأرقام الجوال الهندية (+91). رقمك من دولة أخرى، لذلك تظهر لك خطة الإمارات.')}</p>`:'';};
 const inr=n=>'₹'+n.toLocaleString('en-IN');
 const inDate=d=>new Date(d).toLocaleDateString(UI.lang==='ar'?'ar-AE':'en-GB',{day:'numeric',month:'short',year:'numeric'});
-const inName=k=>({in_launch:tx('First 3 months','أول 3 أشهر'),in_yearly:tx('Yearly','سنوي'),in_monthly:tx('Monthly','شهري')})[k]||'';
-/* Free days and the launch offer are for a first India plan only. The server checks this too. */
-const inNew=()=>!(UI.inSubs||[]).some(x=>x.paid_until);
-async function loadIndiaSubs(id){
-  const {data,error}=await sb.from('india_subscriptions').select('id,plan,status,renew_paise,first_renewal,paid_until,next_charge_at,cancelled').eq('member_id',id).order('created_at',{ascending:false});
-  UI.inSubs=!error&&data?data:[];
+const inName=k=>({in_launch:tx('First 3 months','أول 3 أشهر'),in_yearly:tx('Yearly','سنوي'),in_monthly:tx('Monthly','شهري'),in_trial:tx('7 free days','7 أيام مجانية')})[k]||'';
+const inLong=k=>({in_launch:tx('3 months','3 أشهر'),in_yearly:tx('12 months','12 شهراً'),in_monthly:tx('1 month','شهر واحد')})[k]||'';
+const inTouch=()=>matchMedia('(pointer:coarse)').matches;
+async function loadIndia(id){
+  const [a,b]=await Promise.all([sb.from('india_settings').select('upi_id,monthly_on').eq('id',1).maybeSingle(),
+    sb.from('india_upi_payments').select('id,plan,months,amount_paise,pay_to,payee_name,note,ref,status,created_at,sent_at,expires_at').eq('member_id',id).order('created_at',{ascending:false})]);
+  UI.inSet=!a.error&&a.data?a.data:null; UI.inPays=!b.error&&b.data?b.data:[];
 }
-/* What is paid today, and the date and amount of the first renewal */
-function inTerms(k){
-  const p=IN_PLANS[k],d=new Date();
-  const addMonths=n=>{const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));};
-  if(p.first){ addMonths(p.months); return {today:p.first,next:d,renew:p.renew}; }
-  if(inNew()){ d.setDate(d.getDate()+p.freeDays); return {today:0,next:d,renew:p.renew}; }
-  addMonths(p.every==='year'?12:1);
-  return {today:p.renew,next:d,renew:p.renew};
+/* Which step: the payment being checked, the one they are paying now, or the plans */
+function inStep(){
+  if(inPay(['waiting'])&&!UI.inFix) return 'wait';
+  if(UI.inFix) return 'pay';
+  const p=(UI.inPays||[])[0];
+  if(!UI.inPlans&&p&&(p.status==='rejected'||(p.status==='started'&&Date.now()-new Date(p.created_at)<2*864e5))) return 'pay';
+  return 'plans';
 }
-function indiaPlansHTML(){
-  const f=UI.f,isNew=inNew(),keys=isNew?['in_monthly','in_launch','in_yearly']:['in_monthly','in_yearly'];
-  if(!keys.includes(UI.inPlan)) UI.inPlan=isNew?'in_launch':'in_yearly';
-  const t=inTerms(UI.inPlan),every=IN_PLANS[UI.inPlan].every;
-  const M=IN_PLANS.in_monthly.renew,O=IN_PLANS.in_launch.first,Y=IN_PLANS.in_yearly.renew;
-  const free=isNew?tx('7 days free, then ','7 أيام مجاناً، ثم '):'';
-  const card=(k,amt,per,note,tag)=>`<button class="inplan ${UI.inPlan===k?'on':''}" role="radio" aria-checked="${UI.inPlan===k}" onclick="save();UI.inPlan='${k}';UI.err='';render()"><span class="rad"></span><span class="tx">${tag?`<span class="pill green" style="margin-bottom:6px">${tag}</span>`:''}<b>${inName(k)}</b><small>${note}</small></span><span class="amt">${inr(amt)}<small>${per}</small></span></button>`;
-  return `${topHTML()}
-  <h1>${tx('Choose your plan','اختر خطتك')}</h1>
-  <p>${tx('Pay with UPI. Cancel any time.','ادفع عبر UPI. ألغِ في أي وقت.')}</p>
+function indiaHTML(){ const s=inStep(); return s==='wait'?inWaitHTML():s==='pay'?inPayHTML():inPlansHTML(); }
+SCREENS.upi=()=>indiaHTML();
+const inTop=()=>UI.sub&&UI.sub.active?zBack('profile',tx('Membership','العضوية')):topHTML();
+const inOut=()=>UI.sub&&UI.sub.active?'':`<button class="link" onclick="logout()">${tx('Log out','تسجيل الخروج')}</button>`;
+function inPlansHTML(){
+  const f=UI.f,first=!inPay(['approved']),keys=[...(UI.inSet&&UI.inSet.monthly_on?['in_monthly']:[]),...(first?['in_launch']:[]),'in_yearly'];
+  if(!keys.includes(UI.inPlan)) UI.inPlan=first?'in_launch':'in_yearly';
+  const k=UI.inPlan,p=IN_PLANS[k],more=UI.sub&&UI.sub.active,trial=UI.sub&&!UI.sub.plan;
+  const card=x=>{const q=IN_PLANS[x];return `<button class="inplan ${k===x?'on':''}" role="radio" aria-checked="${k===x}" onclick="save();UI.inPlan='${x}';UI.err='';render()"><span class="rad"></span><span class="tx">${x==='in_launch'?`<span class="pill green" style="margin-bottom:6px">${tx('Launch offer','عرض الإطلاق')}</span>`:''}<b>${inName(x)}</b><small>${x==='in_launch'?tx('For your first plan only. ','لخطتك الأولى فقط. '):''}${q.months>1?tx('About '+inr(Math.round(q.price/q.months))+' a month.','حوالي '+inr(Math.round(q.price/q.months))+' شهرياً.'):tx('One month at a time.','شهر واحد في كل مرة.')}</small></span><span class="amt">${inr(q.price)}<small>${tx('for ','لمدة ')}${inLong(x)}</small></span></button>`;};
+  return `${inTop()}
+  <h1>${more?tx('Add more time','أضف مدة أخرى'):tx('Choose your plan','اختر خطتك')}</h1>
+  <p>${tx('Pay once with Google Pay or any UPI app. Nothing renews by itself.','ادفع مرة واحدة عبر Google Pay أو أي تطبيق UPI. لا شيء يتجدد تلقائياً.')}</p>
   ${msgHTML()}
-  <div role="radiogroup" aria-label="${tx('Plans','الخطط')}" style="margin-top:14px">
-  ${card('in_monthly',M,tx('a month','شهرياً'),free+tx(inr(M)+' a month.',inr(M)+' شهرياً.'))}
-  ${isNew?card('in_launch',O,tx('for 3 months','لمدة 3 أشهر'),tx('Then '+inr(M)+' a month. You save '+inr(3*M-O)+'.','ثم '+inr(M)+' شهرياً. توفّر '+inr(3*M-O)+'.'),tx('Launch offer','عرض الإطلاق')):''}
-  ${card('in_yearly',Y,tx('a year','سنوياً'),free+tx(inr(Y)+' a year. That is about '+inr(Math.round(Y/12))+' a month.',inr(Y)+' سنوياً، أي حوالي '+inr(Math.round(Y/12))+' شهرياً.'))}
-  </div>
+  <div role="radiogroup" aria-label="${tx('Plans','الخطط')}" style="margin-top:14px">${keys.map(card).join('')}</div>
   <div class="card" style="margin-top:14px">
-    <div class="inpay"><span>${tx('You pay today','تدفع اليوم')}</span><b>${inr(t.today)}</b></div>
-    <div class="inpay"><span>${tx('On ','في ')}${inDate(t.next)}</span><b>${inr(t.renew)}</b></div>
-    <div class="inpay" style="border-bottom:0"><span>${tx('After that','بعد ذلك')}</span><b>${inr(t.renew)} ${every==='year'?tx('every year','كل سنة'):tx('every month','كل شهر')}</b></div>
-    <button class="btn" onclick="payIndia()" ${UI.inBusy?'disabled style="opacity:.6"':''}>${UI.inBusy?tx('Opening UPI…','جارٍ فتح UPI…'):t.today?tx('Pay '+inr(t.today)+' with UPI','ادفع '+inr(t.today)+' عبر UPI'):tx('Start 7 days free','ابدأ 7 أيام مجاناً')}</button>
-    <p style="font-size:12px;margin:12px 0 0">${tx('Works with Google Pay, PhonePe, Paytm, BHIM and other UPI apps.','يعمل مع Google Pay وPhonePe وPaytm وBHIM وتطبيقات UPI الأخرى.')}</p>
-    <p style="font-size:12px;margin:6px 0 0">${tx('You approve AutoPay once in your UPI app. You get a message a day before each payment. To stop, cancel in Account here or in your UPI app.','توافق على الدفع التلقائي مرة واحدة في تطبيق UPI، وتصلك رسالة قبل كل دفعة بيوم. للإيقاف، ألغِ من صفحة الحساب هنا أو من تطبيق UPI.')}${t.today?'':' '+tx('A small test amount may be taken when you approve, and it is refunded automatically.','قد يُخصم مبلغ اختبار صغير عند الموافقة ويُعاد تلقائياً.')}</p>
+    <div class="inpay"><span>${tx('You pay once','تدفع مرة واحدة')}</span><b>${inr(p.price)}</b></div>
+    <div class="inpay"><span>${tx('You get','تحصل على')}</span><b>${inLong(k)}</b></div>
+    <div class="inpay" style="border-bottom:0"><span>${tx('Starts','يبدأ')}</span><b>${more?tx('after ','بعد ')+inDate(UI.sub.expires):tx('when we confirm your payment','عند تأكيد دفعتك')}</b></div>
+    <button class="btn" onclick="inStart()" ${UI.inBusy?'disabled style="opacity:.6"':''}>${UI.inBusy?tx('One moment…','لحظة…'):tx('Pay '+inr(p.price)+' with Google Pay or UPI','ادفع '+inr(p.price)+' عبر Google Pay أو UPI')}</button>
+    <p style="font-size:12.5px;margin:12px 0 0">${tx('Works with Google Pay, PhonePe, Paytm, BHIM and other UPI apps. We check each payment by hand, so your plan opens after that and not at once.','يعمل مع Google Pay وPhonePe وPaytm وBHIM وتطبيقات UPI الأخرى. نتحقق من كل دفعة يدوياً، لذلك تُفتح خطتك بعد التحقق وليس فوراً.')}</p>
   </div>
-  <div class="card"><h3>${tx('Have a THUGFIT code?','هل لديك رمز THUGFIT؟')}</h3><p style="font-size:13px">${tx('A code gives you 1 year free.','يمنحك الرمز سنة مجانية.')}</p>
+  ${trial?`<div class="card"><h3>${tx('Try it first','جرّبه أولاً')}</h3><p>${tx('7 days free. You pay nothing now, and nothing is taken later.','7 أيام مجاناً. لا تدفع شيئاً الآن ولا يُخصم شيء لاحقاً.')}</p><button class="btn ghost" onclick="inTrial()" ${UI.inBusy?'disabled':''}>${tx('Start 7 free days','ابدأ 7 أيام مجانية')}</button></div>`:''}
+  ${more?'':`<div class="card"><h3>${tx('Have a THUGFIT code?','هل لديك رمز THUGFIT؟')}</h3><p style="font-size:13px">${tx('A code gives you 1 year free.','يمنحك الرمز سنة مجانية.')}</p>
     <input data-k="cardCode" placeholder="AB123456" aria-label="${tx('Your code','رمزك')}" value="${esc(f.cardCode||'')}" style="text-transform:uppercase">
-    <button class="btn ghost" onclick="redeemCode()">${tx('Use my code','استخدم الرمز')}</button>
+    <button class="btn ghost" onclick="redeemCode()">${tx('Use my code','استخدم الرمز')}</button></div>`}
+  ${inOut()}`;
+}
+/* Paying. On a phone the UPI ID comes first, because a phone can't scan its own screen.
+   There is no button that opens a UPI app with the payment filled in: apps refuse such links for a personal UPI ID. */
+function inPayHTML(){
+  const p=inPay(['waiting'])||(UI.inPays||[])[0],amt=inr(p.amount_paise/100),touch=inTouch(),bad=p.status==='rejected';
+  if(!bad) inDrawQr(p);
+  const copy=(v,l)=>`<div class="incopy"><b dir="ltr">${esc(v)}</b><button class="btn sm dark" data-copy="${esc(v)}" onclick="inCopy(this)" aria-label="${l}">${tx('Copy','نسخ')}</button></div>`;
+  const qr=UI.inQr&&UI.inQr.id===p.id+p.amount_paise?`<img src="${UI.inQr.url}" alt="${tx('QR code to pay ','رمز QR لدفع ')+amt}" class="inqr">`:`<div class="inqr"></div>`;
+  const byId=`<div class="card"><h3>${touch?tx('Pay with Google Pay or another UPI app','ادفع عبر Google Pay أو تطبيق UPI آخر'):tx('Or type the UPI ID','أو اكتب معرّف UPI')}</h3>
+    <ol class="insteps"><li>${tx('Copy this UPI ID.','انسخ معرّف UPI هذا.')}${copy(p.pay_to,tx('Copy the UPI ID','نسخ معرّف UPI'))}</li>
+    <li>${tx('Open your UPI app and paste it in the search bar.','افتح تطبيق UPI والصقه في شريط البحث.')}</li>
+    <li>${tx('Check that the name is ','تأكد أن الاسم هو ')}<b>${esc(p.payee_name)}</b>${tx('. If it is not, do not pay.','. إذا كان مختلفاً فلا تدفع.')}</li>
+    <li>${tx('Pay exactly ','ادفع بالضبط ')}<b>${amt}</b>${tx('. If there is a place for a note, add this one.','. إذا وُجد مكان للملاحظة فأضف هذه.')}${copy(p.note,tx('Copy the note','نسخ الملاحظة'))}</li></ol></div>`;
+  const byQr=`<div class="card"><h3>${touch?tx('Or use the QR code','أو استخدم رمز QR'):tx('Scan with the UPI app on your phone','امسح الرمز بتطبيق UPI على هاتفك')}</h3>${qr}
+    <p>${touch?tx('Save the picture. In your UPI app open the scanner and choose the picture from your photos. The amount is filled in.','احفظ الصورة. افتح الماسح في تطبيق UPI واختر الصورة من صورك. المبلغ مكتوب مسبقاً.'):tx('The amount is filled in. Check that the name is ','المبلغ مكتوب مسبقاً. تأكد أن الاسم هو ')+`<b>${esc(p.payee_name)}</b>.`}</p>
+    <button class="btn ghost" onclick="inSaveQr()">${tx('Save the QR picture','احفظ صورة QR')}</button></div>`;
+  const send=`<div class="card" id="insend"><h3>${bad||UI.inFix?tx('Send the transaction ID again','أرسل رقم العملية مرة أخرى'):tx('After you pay','بعد الدفع')}</h3>
+    <p>${tx('Open the payment in your UPI app and copy the UPI transaction ID. It has 12 digits. Some apps call it UTR or UPI reference number.','افتح الدفعة في تطبيق UPI وانسخ رقم عملية UPI. يتكون من 12 رقماً. تسمّيه بعض التطبيقات UTR أو رقم مرجع UPI.')}</p>
+    <label for="inRef">${tx('UPI transaction ID','رقم عملية UPI')}</label><input id="inRef" data-k="inRef" inputmode="numeric" autocomplete="off" maxlength="16" dir="ltr" placeholder="000000000000" value="${esc(UI.f.inRef||'')}">
+    <button class="btn" onclick="inSend('${esc(p.id)}')" ${UI.inBusy?'disabled style="opacity:.6"':''}>${UI.inBusy?tx('Sending…','جارٍ الإرسال…'):tx('Send','إرسال')}</button>
+    <p style="font-size:12.5px">${tx('Never share your UPI PIN. Repzo does not ask for it.','لا تشارك رقم UPI السري أبداً. لن يطلبه Repzo.')}</p></div>`;
+  return `${inTop()}
+  <h1>${bad||UI.inFix?tx('Check your transaction ID','تحقق من رقم العملية'):tx('Pay '+amt,'ادفع '+amt)}</h1>
+  ${bad?`<div class="err">${tx('We could not match your payment with the number ','لم نتمكن من مطابقة دفعتك مع الرقم ')}<b dir="ltr">${esc(p.ref)}</b>${tx('. If you paid, do not pay again. Check the number and send it again, or write to hello@thugfit.ae.','. إذا دفعت فلا تدفع مرة أخرى. تحقق من الرقم وأرسله مجدداً، أو راسل hello@thugfit.ae.')}</div>`
+    :UI.inFix?'':`<p>${inName(p.plan)}${p.plan==='in_launch'?'':tx(', ','، ')+inLong(p.plan)}. ${tx('One payment. Nothing renews by itself.','دفعة واحدة. لا شيء يتجدد تلقائياً.')}</p>`}
+  ${msgHTML()}
+  <div style="margin-top:14px">${bad||UI.inFix?send:touch?byId+byQr+send:byQr+byId+send}</div>
+  ${UI.inFix?`<button class="link" onclick="UI.inFix=false;UI.err='';render()">${tx('Keep the number I sent','احتفظ بالرقم الذي أرسلته')}</button>`:`<button class="link" onclick="save();UI.inPlans=true;UI.err='';render();window.scrollTo(0,0)">${bad?tx('I did not pay. Show the plans','لم أدفع. اعرض الخطط'):tx('Choose another plan','اختر خطة أخرى')}</button>`}<br>
+  ${inOut()}`;
+}
+function inWaitHTML(){
+  const p=inPay(['waiting']),on=UI.sub&&UI.sub.active; inWatch();
+  return `${inTop()}
+  <h1>${tx('We are checking your payment','نتحقق من دفعتك')}</h1>
+  <p>${tx('Your plan opens when we see the money. A person checks each payment, so it can take some hours. We also send you an email.','تُفتح خطتك عندما نرى المبلغ. يتحقق شخص من كل دفعة، لذلك قد يستغرق الأمر بضع ساعات. سنرسل إليك بريداً إلكترونياً أيضاً.')}</p>
+  ${msgHTML()}
+  <div class="card" style="margin-top:14px">
+    <div class="inpay"><span>${tx('Plan','الخطة')}</span><b>${inName(p.plan)}</b></div>
+    <div class="inpay"><span>${tx('Amount','المبلغ')}</span><b>${inr(p.amount_paise/100)}</b></div>
+    <div class="inpay" style="border-bottom:0"><span>${tx('UPI transaction ID','رقم عملية UPI')}</span><b dir="ltr">${esc(p.ref)}</b></div>
+    <button class="btn" onclick="inCheck()">${tx('Check again','تحقق الآن')}</button>
+    <button class="btn ghost" onclick="UI.inFix=true;UI.err='';UI.ok='';UI.f.inRef='${esc(p.ref)}';render();window.scrollTo(0,0)">${tx('The number is wrong','الرقم غير صحيح')}</button>
   </div>
-  <button class="link" onclick="loadSub()">${tx('Already paid? Tap to refresh','دفعت بالفعل؟ اضغط للتحديث')}</button><br>
-  <button class="link" onclick="logout()">${tx('Log out','تسجيل الخروج')}</button>`;
+  ${on?`<button class="btn" onclick="go('home')">${tx('Back to my training','العودة إلى تدريبي')}</button>`:''}
+  <p>${tx('Do not pay again. Questions? Email hello@thugfit.ae','لا تدفع مرة أخرى. للاستفسار: hello@thugfit.ae')}</p>
+  ${inOut()}`;
 }
-/* The subscription card in Account for a member with a rupee plan. Empty for everyone else. */
+/* The membership card in Account. Empty for everyone without a rupee plan or payment. */
 function indiaSubHTML(){
-  if(!(UI.sub&&UI.sub.active&&String(UI.sub.plan).startsWith('in_'))) return '';
-  const s=(UI.inSubs||[]).find(x=>x.paid_until); if(!s) return '';
-  const head=`<p><span class="pill green">${tx('Active Member','عضو نشط')}</span> ${inName(s.plan)}</p>`;
-  if(s.cancelled) return head+`<p>${tx('Cancelled. No more payments. You can use Repzo until ','أُلغي الاشتراك ولن تُخصم دفعات أخرى. يمكنك استخدام Repzo حتى ')}<b>${inDate(s.paid_until)}</b>.</p>`;
-  const pay=s.status==='pending'?`<p style="color:var(--red2)">${tx('Your last payment did not go through. It will be tried again in the next days. Please check your bank balance.','لم تتم دفعتك الأخيرة. ستتم المحاولة مرة أخرى خلال الأيام القادمة. يرجى التحقق من رصيدك.')}</p>`:`<p>${tx('Next payment: ','الدفعة القادمة: ')}<b>${inr(s.renew_paise/100)}</b>${s.next_charge_at?tx(' on ',' في ')+`<b>${inDate(s.next_charge_at)}</b>`:''}</p>`;
-  return head+pay+(UI.inErr?`<div class="err" style="margin-bottom:10px">${esc(UI.inErr)}</div>`:'')+(UI.inAsk?`<p>${tx('Cancel your plan? You can still use Repzo until ','إلغاء خطتك؟ يمكنك استخدام Repzo حتى ')}<b>${inDate(s.paid_until)}</b>.</p><div class="row"><button class="btn sm danger" onclick="cancelIndia()" ${UI.inBusy?'disabled':''}>${tx('Yes, cancel','نعم، ألغِ')}</button><button class="btn sm dark" onclick="UI.inAsk=false;render()">${tx('Keep my plan','احتفظ بالخطة')}</button></div>`
-    :`<button class="btn sm ghost" onclick="UI.inAsk=true;UI.inErr='';render()">${tx('Cancel plan','إلغاء الخطة')}</button>`);
+  const w=inPay(['waiting']),on=UI.sub&&UI.sub.active,mine=on&&String(UI.sub.plan).startsWith('in_');
+  if(!mine&&!w) return '';
+  const free=on&&UI.sub.plan==='in_trial',near=on&&new Date(UI.sub.expires)-Date.now()<30*864e5;
+  return (mine?`<p><span class="pill green">${tx('Active Member','عضو نشط')}</span> ${inName(UI.sub.plan)}</p><p>${free?tx('Your free days end on ','تنتهي أيامك المجانية في '):tx('Your plan ends on ','تنتهي خطتك في ')}<b>${inDate(UI.sub.expires)}</b>. ${free?tx('Nothing is taken after that.','لن يُخصم شيء بعد ذلك.'):tx('It does not renew by itself, and nothing is taken.','لا تتجدد تلقائياً ولا يُخصم شيء.')}</p>`:'')
+    +(w?`<p>${tx('We are checking your payment of ','نتحقق من دفعتك بقيمة ')}<b>${inr(w.amount_paise/100)}</b>.</p><button class="btn sm ghost" onclick="go('upi')">${tx('See the payment','عرض الدفعة')}</button>`
+      :near&&inShow()?`<button class="btn sm" style="min-height:44px" onclick="inMore()">${free?tx('Choose a plan','اختر خطة'):tx('Add more time','أضف مدة أخرى')}</button>`:'');
 }
-async function callFn(name,body){
-  const {data,error}=await sb.functions.invoke(name,{body});
+/* On Home in the last days, because a rupee plan can't renew by itself */
+function inEndCard(){
+  if(!(UI.sub&&UI.sub.active&&String(UI.sub.plan).startsWith('in_'))||inPay(['waiting'])||!inShow()) return '';
+  const free=UI.sub.plan==='in_trial'; if(new Date(UI.sub.expires)-Date.now()>(free?3:7)*864e5) return '';
+  return `<div class="z-card" style="margin-bottom:12px"><b>${free?tx('Your free days end on ','تنتهي أيامك المجانية في '):tx('Your plan ends on ','تنتهي خطتك في ')}${inDate(UI.sub.expires)}</b><p>${tx('Keep your program and your progress.','احتفظ ببرنامجك وتقدمك.')}</p><button class="btn sm" style="min-height:44px" onclick="inMore()">${free?tx('Choose a plan','اختر خطة'):tx('Add more time','أضف مدة أخرى')}</button></div>`;
+}
+function inMore(){ UI.inPlans=false; go('upi'); }
+const IN_WHY={ref_format:'أدخل رقم عملية UPI المكون من 12 رقماً من تطبيق UPI.',ref_used:'تم إرسال رقم العملية هذا من قبل. تحقق من الرقم أو راسل hello@thugfit.ae.',tries:'يرجى مراسلة hello@thugfit.ae لنتحقق معك.',closed:'الدفع عبر UPI غير متاح الآن. حاول لاحقاً.',price:'تغيّر السعر. أعد تحميل الصفحة وتحقق مرة أخرى.',active:'لديك اشتراك نشط بالفعل.',waiting:'ما زلنا نتحقق من دفعتك الأخيرة.',offer_used:'عرض الإطلاق للأعضاء الجدد. اختر خطة أخرى.',trial_used:'الأيام المجانية للأعضاء الجدد وقد استُخدمت من قبل.',done:'تمت الموافقة على هذه الدفعة بالفعل.'};
+async function inCall(body){
+  if(!sb) return {why:tx('The service is not connected. Try again later.','الخدمة غير متصلة. حاول لاحقاً.')};
+  const {data,error}=await sb.functions.invoke('india-upi',{body});
   if(!error&&data&&!data.error) return {data};
-  let why=(data&&data.error)||'';
-  if(!why&&error&&error.context&&typeof error.context.json==='function'){ try{ why=(await error.context.json()).error||''; }catch(_){} }
-  return {why:why||tx('Something went wrong. Try again.','حدث خطأ. حاول مرة أخرى.')};
+  let r=data||{}; if(!r.error&&error&&error.context&&typeof error.context.json==='function'){ try{ r=await error.context.json(); }catch(_){} }
+  const other=tx('Something went wrong. Try again.','حدث خطأ. حاول مرة أخرى.');
+  return {why:UI.lang==='ar'?IN_WHY[r.code]||other:r.error||other};
 }
-function loadRazorpay(){
-  if(window.Razorpay) return Promise.resolve(true);
-  return new Promise(ok=>{ const s=document.createElement('script'); s.src='https://checkout.razorpay.com/v1/checkout.js'; s.onload=()=>ok(true); s.onerror=()=>{ s.remove(); ok(false); }; document.head.appendChild(s); });
+/* One step at a time: the button is off while it runs, and an error is shown at the top */
+async function inDo(body,then){
+  save(); if(UI.inBusy) return; UI.inBusy=true; UI.err=''; UI.ok=''; render();
+  const r=await inCall(body); UI.inBusy=false;
+  if(r.why){ UI.err=r.why; render(); window.scrollTo(0,0); return; }
+  await then(r.data);
 }
-async function payIndia(){
-  save(); if(UI.inBusy) return;
-  if(!sb) return fail(tx('The service is not connected. Try again later.','الخدمة غير متصلة. حاول لاحقاً.'));
-  const plan=UI.inPlan,t=inTerms(plan),u=me(),stop=m=>{ UI.inBusy=false; UI.err=m||''; render(); if(m) window.scrollTo(0,0); };
-  UI.inBusy=true; UI.err=''; UI.ok=''; render();
-  const [r,ready]=await Promise.all([callFn('india-subscribe',{plan,today:t.today*100}),loadRazorpay()]);
-  if(r.why) return stop(r.why);
-  if(!ready) return stop(tx('The payment window did not open. Check your connection and try again.','لم تفتح نافذة الدفع. تحقق من الاتصال وحاول مرة أخرى.'));
-  let paid=false;
-  new window.Razorpay({key:r.data.key,subscription_id:r.data.subscription_id,name:'Repzo',description:inName(plan),
-    prefill:{name:u.name,email:u.email,contact:u.phone},theme:{color:'#e5322d'},
-    modal:{ondismiss:()=>{ if(!paid) stop(); }},
-    handler:async p=>{
-      paid=true; UI.ok=tx('Thank you. Your payment is being confirmed.','شكراً. يتم تأكيد الدفع.'); render(); window.scrollTo(0,0);
-      const c=await callFn('india-confirm',{payment_id:p.razorpay_payment_id,subscription_id:p.razorpay_subscription_id,signature:p.razorpay_signature});
-      UI.inBusy=false;
-      if(c.data&&c.data.ok){ await loadSub(); UI.ok=tx('Your plan is active. Enjoy your workouts!','خطتك مفعّلة. استمتع بتمارينك!'); go('home',true); }
-      else pollSub(0);
-    }}).open();
+const inStart=()=>inDo({action:'start',plan:UI.inPlan,amount:IN_PLANS[UI.inPlan].price*100},d=>{ UI.inPays=[d.payment,...(UI.inPays||[]).filter(x=>x.id!==d.payment.id)]; UI.inPlans=false; UI.f.inRef=''; render(); window.scrollTo(0,0); });
+const inTrial=()=>inDo({action:'trial'},async()=>{ await loadSub(); UI.ok=tx('Your 7 free days have started. Enjoy your workouts!','بدأت أيامك السبعة المجانية. استمتع بتمارينك!'); go('home',true); });
+function inSend(id){
+  save(); const ref=String(UI.f.inRef||'').replace(/\D/g,'');
+  if(ref.length!==12){ UI.err=tx('Enter the 12-digit UPI transaction ID from your UPI app.',IN_WHY.ref_format); render(); window.scrollTo(0,0); return; }
+  return inDo({action:'send',id,ref},d=>{ UI.inPays=[d.payment,...(UI.inPays||[]).filter(x=>x.id!==id)]; UI.inFix=false; UI.f.inRef=''; render(); window.scrollTo(0,0); });
 }
-async function cancelIndia(){
-  if(UI.inBusy) return; UI.inBusy=true; UI.inErr=''; render();
-  const r=await callFn('india-cancel',{});
-  UI.inBusy=false; UI.inAsk=false; UI.inErr=r.why||'';
-  if(!r.why) await loadSub(); else render();
+async function inCheck(quiet){
+  const was=UI.sub&&UI.sub.expires; await loadSub();
+  if(UI.sub&&UI.sub.active&&UI.sub.expires!==was){ UI.ok=tx('Your plan is open. Enjoy your workouts!','خطتك مفتوحة. استمتع بتمارينك!'); return go('home',true); }
+  if(!quiet&&inPay(['waiting'])){ UI.ok=tx('Not yet. We are still checking.','ليس بعد. ما زلنا نتحقق.'); render(); }
+}
+/* While the payment is being checked and this screen is open, look once a minute */
+function inWatch(){
+  if(UI.inTimer) return;
+  UI.inTimer=setTimeout(()=>{ UI.inTimer=0; if(!['subscribe','upi'].includes(UI.screen)||inStep()!=='wait') return; if(document.hidden) return inWatch(); inCheck(true); },60000);
+}
+function inCopy(b){
+  const t=b.dataset.copy,done=ok=>{ b.textContent=ok?tx('Copied','تم النسخ'):tx('Hold to copy','اضغط مطولاً للنسخ'); };
+  const old=()=>{ const r=document.createRange(),s=getSelection(); r.selectNodeContents(b.previousElementSibling); s.removeAllRanges(); s.addRange(r); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} done(ok); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(()=>done(true),old); else old();
+}
+function inQrLib(){
+  if(window.qrcode) return Promise.resolve(true);
+  return UI.inLib||(UI.inLib=new Promise(ok=>{ const s=document.createElement('script'); s.src='qrcode.js'; s.onload=()=>ok(true); s.onerror=()=>{ s.remove(); UI.inLib=null; ok(false); }; document.head.appendChild(s); }));
+}
+/* A white picture with the code, the amount and the ID, so it still makes sense in the member's photos */
+async function inDrawQr(p){
+  const id=p.id+p.amount_paise; if((UI.inQr&&UI.inQr.id===id)||UI.inQrFor===id) return; UI.inQrFor=id;
+  if(!(await inQrLib())){ UI.inQrFor=''; return; }
+  const q=window.qrcode(0,'M'); q.addData('upi://pay?pa='+encodeURIComponent(p.pay_to).replace('%40','@')+'&pn='+encodeURIComponent(p.payee_name)+'&am='+(p.amount_paise/100).toFixed(2)+'&cu=INR&tn='+p.note); q.make();
+  const c=document.createElement('canvas'),g=c.getContext('2d'),n=q.getModuleCount(),W=720,s=Math.floor(600/n),m=(W-s*n)/2|0; c.width=W; c.height=920;
+  g.fillStyle='#fff'; g.fillRect(0,0,W,920); g.fillStyle='#111'; g.textAlign='center';
+  const line=(t,y,z,w)=>{ do{ g.font=w+' '+z+'px system-ui,-apple-system,Roboto,sans-serif'; z--; }while(g.measureText(t).width>W-60&&z>14); g.fillText(t,W/2,y); };
+  line('Repzo '+inr(p.amount_paise/100),72,46,800);
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) if(q.isDark(y,x)) g.fillRect(m+x*s,110+y*s,s,s);
+  line(p.pay_to,790,34,700); line(p.payee_name,834,28,400); line('Note: '+p.note,878,28,400);
+  UI.inQr={id,url:c.toDataURL('image/png')}; UI.inQrFor='';
+  if(['subscribe','upi'].includes(UI.screen)&&inStep()==='pay'){ const el=document.querySelector('div.inqr'); if(el){ const i=new Image(); i.src=UI.inQr.url; i.className='inqr'; i.alt=tx('QR code to pay ','رمز QR لدفع ')+inr(p.amount_paise/100); el.replaceWith(i); } }
+}
+function inSaveQr(){
+  if(!UI.inQr) return;
+  const b=atob(UI.inQr.url.split(',')[1]),a=new Uint8Array(b.length); for(let i=0;i<b.length;i++) a[i]=b.charCodeAt(i);
+  const file=new File([a],'repzo-upi-qr.png',{type:'image/png'}),ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+  /* An iPhone puts a download in Files, where UPI apps don't look. Its share sheet has Save Image. */
+  if(ios&&navigator.canShare&&navigator.canShare({files:[file]})){ navigator.share({files:[file]}).catch(()=>{}); return; }
+  const l=document.createElement('a'); l.href=URL.createObjectURL(file); l.download=file.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(l.href),9000);
 }
 async function loadTrainingProfile(u){
   if(!sb||!u) return false;

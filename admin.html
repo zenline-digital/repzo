@@ -37,6 +37,7 @@ button.act{background:var(--card2);border:1px solid var(--line);color:var(--mute
 dl{display:grid;grid-template-columns:160px 1fr;gap:6px 12px;margin:0}
 dt{color:var(--muted)}
 dd{margin:0}
+.upis{display:grid;gap:12px;margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.upis .panel{margin:0}.upis:empty{display:none}
 </style></head><body>
 <header><b>REPZO ADMIN</b><button id="signout" class="tab" style="display:none" onclick="adminSignOut()">Sign out</button></header>
 <main>
@@ -85,7 +86,7 @@ const SUPABASE_URL="https://rabzuknmzpsvsyxvghis.supabase.co";
 const SUPABASE_KEY="sb_publishable_rusFDtWKie2C72tX2EYjdQ_5EL8_hui";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-const TABS=[['dash','Dashboard'],['members','Members'],['codes','Codes'],['activity','Activity'],['feedback','Feedback'],['programs','Programs'],['promos','Promotions'],['audit','Audit log']];
+const TABS=[['dash','Dashboard'],['members','Members'],['codes','Codes'],['india','India payments'],['activity','Activity'],['feedback','Feedback'],['programs','Programs'],['promos','Promotions'],['audit','Audit log']];
 let CUR='dash', DATA=null;
 const esc=x=>String(x==null?'':x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=d=>d?new Date(d).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
@@ -140,6 +141,11 @@ async function loadAll(){
   const err=[members,logins,clicks,sessions,weights,consents,profiles,promos,audit].find(r=>r.error);
   const sub=await sb.from('subscriptions').select('member_id,plan,expires_at').order('expires_at',{ascending:false});
   DATA.subs=sub.data||[];
+  const [up,us]=await Promise.all([
+    sb.from('india_upi_payments').select('*').order('created_at',{ascending:false}).limit(1000),
+    sb.from('india_settings').select('*').eq('id',1).maybeSingle()
+  ]);
+  DATA.upi=(up.data||[]).filter(p=>p.status!=='started'); DATA.upiset=us.data||{}; DATA.upierr=up.error||us.error;
   const cd=await sb.from('access_codes').select('code,serial,status,used_at,used_by').order('serial');
   DATA.codes=cd.data||[];
   const pg=await sb.from('community_programs').select('*').order('submitted_at',{ascending:false});
@@ -152,7 +158,7 @@ async function loadAll(){
 function lastLogin(id){ const l=DATA.logins.find(x=>x.member_id===id); return l?l.logged_at:null; }
 
 function renderTabs(){
-  document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===CUR?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  document.getElementById('tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab ${k===CUR?'on':''}" onclick="go('${k}')">${l}${k==='india'&&upiWait().length?' ('+upiWait().length+')':''}</button>`).join('');
 }
 function go(k){ CUR=k; renderTabs(); show(k); }
 function show(k){
@@ -160,6 +166,7 @@ function show(k){
   if(k==='dash') v.innerHTML=dash();
   if(k==='members') v.innerHTML=members();
   if(k==='codes') v.innerHTML=codesTab();
+  if(k==='india') v.innerHTML=indiaTab();
   if(k==='activity') v.innerHTML=activity();
   if(k==='promos') v.innerHTML=promos();
   if(k==='feedback') v.innerHTML=feedbackTab();
@@ -196,6 +203,7 @@ function dash(){
     ['Finished setup',setupDone],
     ['Workouts logged',workouts],
     ['Thank-you codes used',(DATA.codes||[]).filter(c=>c.status==='used').length+' of '+(DATA.codes||[]).length],
+    ['India payments to check',upiWait().length],
     ['Active subscriptions',DATA.subs.filter(x=>new Date(x.expires_at)>new Date()).length]
   ];
   return `<div class="cards">${cards.map(([l,n])=>`<div class="card"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`).join('')}</div>
@@ -511,6 +519,58 @@ async function reviewProgram(id,status){
   const {data:res,error}=await sb.functions.invoke('admin-actions',{body:{action:'program_review',data:{id,status,reason}}});
   if(error||(res&&res.error)){ alert('Not saved: '+((res&&res.error)||(error&&error.message))); return; }
   await loadAll(); show('programs');
+}
+
+/* ---------- India payments: the member paid your UPI ID and sent the reference ---------- */
+const UPI_PLANS={in_launch:'First 3 months',in_yearly:'Yearly',in_monthly:'Monthly'};
+const UPI_STATUS={waiting:['To check','#ffd28a'],approved:['Approved','var(--green)'],rejected:['Rejected','var(--muted)']};
+const upiWait=()=>(DATA.upi||[]).filter(p=>p.status==='waiting').sort((a,b)=>new Date(a.sent_at)-new Date(b.sent_at));
+const inr=p=>'₹'+(p/100).toLocaleString('en-IN');
+const upiName=p=>{ const m=DATA.members.find(x=>x.id===p.member_id); return m?esc(m.full_name||m.email):'<span class="muted">Deleted member</span>'; };
+function indiaTab(){
+  if(DATA.upierr) return '<p class="err">India payments could not be loaded. Reload the page.</p>';
+  const w=upiWait(),s=DATA.upiset,done=DATA.upi.filter(p=>p.status!=='waiting');
+  const btn=(l,fn,st)=>`<button class="tab" style="min-height:44px;${st||''}" onclick="${fn}">${l}</button>`;
+  const cards=w.map(p=>`<div class="panel upi">
+    <div style="display:flex;justify-content:space-between;gap:12px"><b style="font-size:17px">${upiName(p)}</b><b style="font-size:22px">${inr(p.amount_paise)}</b></div>
+    <dl style="margin:10px 0 14px;grid-template-columns:110px 1fr"><dt>Plan</dt><dd>${esc(UPI_PLANS[p.plan]||p.plan)}</dd><dt>Reference</dt><dd style="font:700 17px ui-monospace,monospace;letter-spacing:.5px">${esc(p.ref)}</dd><dt>Note</dt><dd>${esc(p.note)}</dd><dt>Sent</dt><dd>${fmt(p.sent_at)}</dd>${p.tries>1?`<dt>Tries</dt><dd>Sent ${p.tries} times</dd>`:''}</dl>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${btn('Approve',`upiReview('approve','${esc(p.id)}',this)`,'background:var(--green);border-color:var(--green);color:#06210f;font-weight:700;flex:1')}${btn('Reject',`upiReview('reject','${esc(p.id)}',this)`,'border-color:#6b2222;color:#ffb4b0;flex:1')}</div></div>`).join('');
+  const rows=done.slice(0,300).map(p=>`<tr><td>${upiName(p)}</td><td>${inr(p.amount_paise)}<br><span class="muted">${esc(UPI_PLANS[p.plan]||p.plan)}</span></td><td style="font-family:ui-monospace,monospace">${esc(p.ref)}</td><td><span style="color:${UPI_STATUS[p.status][1]}">${UPI_STATUS[p.status][0]}</span><br><span class="muted">${fmt(p.reviewed_at)}</span></td><td>${p.member_id?(p.status==='approved'?btn('Take back',`upiReview('take_back','${esc(p.id)}',this)`):btn('Approve',`upiReview('approve','${esc(p.id)}',this)`)):''}</td></tr>`).join('');
+  return `<h3 style="margin:0 0 6px">${w.length?w.length+(w.length===1?' payment':' payments')+' to check':'No payments to check'}</h3>
+  <p class="muted" style="margin:0;line-height:1.5">Look in your bank or UPI app first. Approve only when the same amount and reference have arrived. A member can type any number, so the reference alone proves nothing.</p>
+  <div class="upis">${cards}</div>
+  <div class="panel"><h3 style="margin:0 0 6px">Your UPI ID</h3>
+    <p class="muted" style="margin:0 0 12px;line-height:1.5">${s.upi_id?'Rupee plans are open to members in India.':'Rupee plans are closed. They open to members in India when you save a UPI ID here.'} Members see this ID and name. If your ID has your phone number in it, they see that too.</p>
+    <label class="muted" for="upi_id" style="display:block;margin-bottom:6px">UPI ID</label><input id="upi_id" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="name@bank" value="${esc(s.upi_id||'')}">
+    <label class="muted" for="upi_name" style="display:block;margin:12px 0 6px">Name that UPI apps show for this ID</label><input id="upi_name" autocomplete="off" value="${esc(s.payee_name||'')}">
+    <label style="display:flex;align-items:center;gap:10px;margin:14px 0;min-height:44px"><input id="upi_monthly" type="checkbox" ${s.monthly_on?'checked':''} style="width:20px;height:20px"> Also sell ₹99 for 1 month</label>
+    ${btn('Save',"upiSave(this)",'background:var(--red);border-color:var(--red);font-weight:700')} ${s.upi_id?btn('Show a ₹1 test QR','upiTest()'):''}
+    <div id="upi_qr"></div></div>
+  ${rows?`<h3 style="margin:20px 0 8px">Checked before</h3><div style="overflow-x:auto"><table><thead><tr><th>Member</th><th>Payment</th><th>Reference</th><th>Result</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:''}`;
+}
+async function upiCall(body,b){
+  if(b){ if(b.disabled) return false; b.disabled=true; b.style.opacity=.5; }
+  const {data,error}=await sb.functions.invoke('india-upi-review',{body});
+  let why=(data&&data.error)||''; if(!why&&error){ try{ why=(await error.context.json()).error; }catch(e){} why=why||error.message; }
+  if(why) alert('Not saved: '+why);
+  await loadAll(); renderTabs(); show('india'); return !why;
+}
+function upiReview(action,id,b){
+  if(action==='take_back'&&!confirm('Take this plan back? The member loses the time that this payment opened.')) return;
+  return upiCall({action:action==='take_back'?'reject':action,id},b);
+}
+function upiSave(b){
+  const id=document.getElementById('upi_id').value.trim(),name=document.getElementById('upi_name').value.trim(),monthly_on=document.getElementById('upi_monthly').checked;
+  if(!id&&DATA.upiset.upi_id&&!confirm('Remove the UPI ID? Members in India then see the UAE plan.')) return;
+  return upiCall({action:'settings',upi_id:id,payee_name:name,monthly_on},b);
+}
+/* Scan it with another phone, to see that the ID works and which name the app shows */
+async function upiTest(){
+  const s=DATA.upiset,box=document.getElementById('upi_qr');
+  if(!window.qrcode) await new Promise(ok=>{ const x=document.createElement('script'); x.src='qrcode.js'; x.onload=x.onerror=ok; document.head.appendChild(x); });
+  if(!window.qrcode){ box.textContent='The QR code could not be made. Reload the page.'; return; }
+  const q=window.qrcode(0,'M'); q.addData('upi://pay?pa='+encodeURIComponent(s.upi_id).replace('%40','@')+'&pn='+encodeURIComponent(s.payee_name)+'&am=1.00&cu=INR&tn=REPZOTEST'); q.make();
+  box.innerHTML=`<img src="${q.createDataURL(6,24)}" alt="Test QR for ₹1" style="display:block;width:220px;max-width:100%;border-radius:12px;margin:14px 0 8px"><p class="muted" style="margin:0">Scan it from another person's UPI app and pay ₹1. Check that the name is right and that the money arrives.</p>`;
 }
 
 function promos(){

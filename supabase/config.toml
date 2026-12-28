@@ -1,7 +1,4 @@
-# Stripe and Razorpay have no Repzo sign-in, so the sign-in check must be off for these two.
-# Each function checks the payment company's own signature instead.
+# Stripe has no Repzo sign-in, so the sign-in check must be off for it.
+# The function checks Stripe's own signature instead.
 [functions.stripe-webhook]
-verify_jwt = false
-
-[functions.razorpay-webhook]
 verify_jwt = false
