@@ -999,7 +999,7 @@ SCREENS.home=()=>{
   <button class="btn ghost" onclick="UI.parts=[];go('parts')">${tx('Workout by body part','تمرين حسب العضلة')}</button>
   <div class="stats" style="margin:12px 0">
     <div class="stat"><span>${tx('Sessions','الجلسات')}</span><b>${u.sessions.length}</b></div>
-    <div class="stat"><span>${tx('Weight','الوزن')}</span><b>${latest?fmtW(latest.kg):'—'}</b></div>
+    <div class="stat"><span>${tx('Weight','الوزن')} (${unitLabel()})</span><b>${latest?w1(latest.kg):'—'}</b></div>
   </div>
   ${change!=null?`<p style="margin-top:4px">${tx('Since start','منذ البداية')}: <b style="color:${change<=0?'var(--green)':'var(--red2)'}">${change>0?'+':''}${toUnit(change).toFixed(1)} ${unitLabel()}</b></p>`:''}
   ${photoCard}
