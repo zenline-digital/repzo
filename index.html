@@ -112,13 +112,6 @@ table.t tr:hover td{background:#17171c;cursor:pointer}
 .opt img[src*="onboard/"]{aspect-ratio:3/4;object-fit:contain;background:#fff}
 .opt img[src*="onboard_gym"],.opt img[src*="onboard_home"]{aspect-ratio:16/9;object-fit:cover}
 .ph{display:flex}
-.map-wrap{position:relative;max-width:300px;margin:0 auto}
-.map-wrap img{width:100%;display:block;border-radius:14px;background:#fff}
-.hot-spot{position:absolute;border:none;background:transparent;border-radius:45%;cursor:pointer;padding:0}
-.hot-spot.on{background:rgba(229,50,45,.78);border:1px solid #ff8a80;box-shadow:0 0 18px rgba(229,50,45,.55)}
-.chips-wrap{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
-.chip-btn{background:#17171c;border:1px solid var(--line);color:var(--text);border-radius:20px;padding:8px 14px;font-size:13px;cursor:pointer}
-.chip-btn.on{border-color:var(--red);background:#2a0f0f;color:#fff}
 .wel-hero{position:relative;border-radius:18px;overflow:hidden;margin:6px 0 16px;background:#0b0b0c}.wel-hero img{width:100%;height:auto;display:block}.wel-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,11,12,0) 45%,rgba(11,11,12,.85) 100%)}.wel-copy{position:absolute;left:0;right:0;bottom:16px;text-align:center;padding:0 14px;z-index:2}.wel-copy h1{font-size:30px;line-height:1.1;margin:0;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.6)}.wel-copy p{font-size:15px;color:#f2f2f3;margin:6px 0 0;text-shadow:0 2px 8px rgba(0,0,0,.6)}.btn.wel-google{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;font-weight:600}.link-btn{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:12px}.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cal-d{aspect-ratio:1;border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;position:relative}.cal-d .tick{color:var(--green);font-size:16px;font-weight:800;line-height:1}.cal-d .half{width:6px;height:6px;border-radius:50%;background:#f5b33d;display:block;margin-top:3px}.cal-d.today{border-color:var(--red)}.cal-d.done{background:rgba(61,220,132,.14);border-color:var(--green)}.cal-d.part{background:rgba(245,179,61,.12);border-color:#f5b33d}.cal-d small.lbl{font-size:8px;font-weight:700;line-height:1;margin-top:2px}.cal-d.done small.lbl{color:var(--green)}.cal-d.part small.lbl{color:#f5b33d}.cal-hd{font-size:10px;color:var(--muted);text-align:center}
 /* ===== Main screens (z- classes) ===== */
 @font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format("woff2");font-weight:400 900;font-stretch:100% 125%;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+2190-2193,U+2212}
@@ -162,6 +155,10 @@ button.z-rw{cursor:pointer}.z-rw:last-child{border-bottom:0}
 .z-tl b{display:block;font-size:33px;line-height:1.1;font-weight:850;font-stretch:112%;color:#fff}.z-tl b small{font-size:18px}
 .z-qk{display:flex;gap:10px;margin-top:12px}.z-qk>*{flex:1;background:var(--card2);border:0;border-radius:16px;padding:13px;color:var(--text);text-align:start;font-size:15px;font-weight:700;line-height:1.25;cursor:pointer;min-height:84px}
 .z-qk .z-ic{color:var(--red2);margin-bottom:8px}.z-qk small{display:block;font-weight:400;font-size:13.5px;color:#a5a5ae;margin-top:2px}
+.z-qk.one>*{min-height:60px;display:flex;align-items:center;gap:12px}.z-qk.one .z-ic{margin:0}.z-qk.one small{margin:0 0 0 auto;margin-inline:auto 0}
+.z-map{position:relative;cursor:pointer;width:100%;max-width:340px;margin:0 auto;padding-bottom:22px;-webkit-tap-highlight-color:transparent}.z-map img{display:block;width:100%;height:auto}.z-map img+img{position:absolute;inset:0;pointer-events:none}.z-map.all{max-width:296px}.z-map.all img+img{opacity:.55}.z-map span{position:absolute;bottom:0;left:3%;width:44%;text-align:center;font-size:13.5px;color:#a5a5ae}.z-map span+span{left:53%}
+.z-pk{display:flex;align-items:center;border-bottom:1px solid #26262c}.z-pk:last-child{border:0}.z-pk .z-rw{border:0;flex:1;min-width:0}.z-pk .ad{width:44px;height:44px;border-radius:50%;border:2px solid #55555f;background:none;color:var(--text);display:grid;place-items:center;flex:none;cursor:pointer;margin-inline-start:8px}.z-pk.on .ad{background:var(--red);border-color:var(--red)}
+.z-pick{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom,0px));width:calc(100% - 24px);max-width:436px;z-index:5;display:flex;align-items:center;gap:12px;background:#f4f4f5;color:#3a3a40;border-radius:18px;padding:10px 10px 10px 16px;font-size:14.5px;box-shadow:0 8px 28px rgba(0,0,0,.55)}[dir=rtl] .z-pick{padding:10px 16px 10px 10px}.z-pick span{flex:1;line-height:1.3}.z-pick b{display:block;color:#0b0b0c;font-size:16.5px}.z-pick button{background:#d92c27;color:#fff;border:0;border-radius:12px;min-height:48px;padding:0 18px;font-size:16px;font-weight:800;cursor:pointer}
 .z-shop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;color:#a5a5ae;text-decoration:none;font-size:13.5px}.z-shop b{display:block;color:var(--text);font-size:15px}.z-shop i{font-style:normal;color:#fff;font-weight:700}
 .z-bar{display:flex;align-items:center;gap:6px;margin-bottom:12px;min-height:44px}.z-bar b{flex:1;font-size:17px;font-weight:750}.z-bar b button{background:none;border:0;color:inherit;font:inherit;min-height:44px;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 .z-ib{background:none;border:0;color:var(--text);width:44px;height:44px;display:grid;place-items:center;cursor:pointer;margin-inline-start:-11px;border-radius:12px}
@@ -1198,9 +1195,10 @@ SCREENS.home=()=>{
   ${msgHTML()?`<div style="margin:-4px 0 12px">${msgHTML()}</div>`:''}
   ${weekRow(u)}
   ${top}
+  <h2 class="z-sec row2">${tx('Train a body part','درّب عضلة معينة')}<button class="z-tx" onclick="openPart(UI.part)">${tx('Choose by name','اختر بالاسم')}</button></h2><div class="z-card" style="padding:12px">${bodyMap(u,'')}<p style="text-align:center;margin:8px 0 0">${tx('Tap a muscle to see all its exercises.','اضغط عضلة لترى كل تمارينها.')}</p></div>
   ${list}
   ${wins}
-  <div class="z-qk"><button onclick="UI.parts=[];go('parts')">${zi('body')}${tx('Train one body part','درّب عضلة واحدة')}</button><button onclick="openSheet({type:'weight'})">${zi('scale')}${tx('Log weight','سجّل وزنك')}<small>${latest?tx('last ','آخر وزن ')+num1(toUnit(latest.kg))+' '+uL():''}</small></button></div>
+  <div class="z-qk one"><button onclick="openSheet({type:'weight'})">${zi('scale')}${tx('Log weight','سجّل وزنك')}<small>${latest?tx('last ','آخر وزن ')+num1(toUnit(latest.kg))+' '+uL():''}</small></button></div>
   ${zShop()}
   ${navHTML()}`;
 };
@@ -1225,56 +1223,78 @@ SCREENS.before=()=>{
   <button class="z-go" onclick="startWorkout(${short})">${tx('Start workout','ابدأ التمرين')}</button>`;
 };
 
-/* ---- Workout by body part ---- */
+/* ---- Body parts: tap one, see every exercise for it, build a workout ----
+   Pictures: images/body/base_{sex}.webp and one red layer per part. BODY_BOX says where each part is on the picture, in %. */
 const PARTS=[
-  {k:'chest',en:'Chest',ar:'الصدر',map:['chest'],boxes:[[36,27,28,10]]},
-  {k:'shoulders',en:'Shoulders',ar:'الكتفان',map:['shoulders'],boxes:[[17,16,11,8],[72,16,11,8]]},
-  {k:'arms',en:'Arms',ar:'الذراعان',map:['biceps','triceps'],boxes:[[18,28,9,16],[73,28,9,16]]},
-  {k:'core',en:'Core',ar:'البطن',map:['core'],boxes:[[40,38,20,11]]},
-  {k:'quads',en:'Quads',ar:'الفخذ الأمامي',map:['quads'],boxes:[[34,50,15,17],[51,50,15,17]]},
-  {k:'calves',en:'Calves',ar:'الربلة',map:['calves'],boxes:[[36,70,13,17],[51,70,13,17]]},
-  {k:'back',en:'Back',ar:'الظهر',map:['back'],boxes:[]},
-  {k:'glutes',en:'Glutes',ar:'الأرداف',map:['glutes'],boxes:[]},
-  {k:'hamstrings',en:'Hamstrings',ar:'الفخذ الخلفي',map:['hamstrings'],boxes:[]}
+  {k:'chest',en:'Chest',ar:'الصدر',map:['chest']},
+  {k:'back',en:'Back',ar:'الظهر',map:['back']},
+  {k:'shoulders',en:'Shoulders',ar:'الكتفان',map:['shoulders']},
+  {k:'arms',en:'Arms',ar:'الذراعان',map:['biceps','triceps']},
+  {k:'core',en:'Core',ar:'البطن',map:['core']},
+  {k:'glutes',en:'Glutes',ar:'الأرداف',map:['glutes']},
+  {k:'quads',en:'Front of legs',ar:'الفخذ الأمامي',map:['quads']},
+  {k:'hamstrings',en:'Back of legs',ar:'الفخذ الخلفي',map:['hamstrings']},
+  {k:'calves',en:'Calves',ar:'الربلة',map:['calves']}
 ];
-function partsExercises(u,sel){
-  const p=u.profile,mode=p.mode==='gym'?'gym':(p.equip==='light'?'light':'none');
-  const out=[];
-  sel.forEach(k=>{
-    const part=PARTS.find(x=>x.k===k); if(!part) return;
-    const cands=Object.values(EXID).filter(e=>e.id!=='cardio'&&e.hl&&e.hl.some(h=>part.map.includes(h))&&canUse(e,mode))
-      .sort((a,b)=>{const sc=e=>e.hl.filter(h=>part.map.includes(h)).length/Math.max(1,e.hl.length);return (sc(b)-sc(a))||(mode==='gym'?b.eq-a.eq:0);});
-    const seen=[]; cands.filter(e=>{const k=e.n.en.toLowerCase().replace(/^resistance /,''),q=photoId(e.id);if(seen.includes(k)||seen.includes(q)) return false;seen.push(k,q);return true;})
-      .slice(0,2).forEach(e=>{if(!out.includes(e.id)) out.push(e.id);});
+const BODY_BOX={male:{chest:[[12,19,25,12]],shoulders:[[58,11,36,17],[6,12,18,16],[25,12,18,16]],arms:[[6,24,9,14],[34,24,9,14],[58,24,9,13],[86,24,9,13]],core:[[12,28,24,28]],quads:[[10,44,14,25],[24,44,14,25]],calves:[[61,67,12,26],[78,67,12,26]],back:[[65,27,23,20]],hamstrings:[[64,53,12,20],[76,53,12,20]],glutes:[[64,42,23,13]]},female:{chest:[[16,21,21,11]],shoulders:[[10,17,10,12],[31,17,10,12],[21,15,10,6],[66,15,23,14],[59,20,8,9]],arms:[[10,26,8,14],[34,26,8,14],[59,26,8,14],[82,26,8,14]],core:[[16,29,19,25]],quads:[[14,42,25,26]],calves:[[62,69,11,22],[75,69,11,22]],back:[[65,15,19,29]],hamstrings:[[64,52,21,19]],glutes:[[63,43,23,14]]}};
+const bodySex=u=>u.profile.sex==='female'?'female':'male';
+/* Every exercise for a part. main: made for it, also: it works too, need: not possible with the member's place and equipment today.
+   Repzo has a few exercises twice under one name; the one the member already uses is kept, so their weights carry on. */
+function partList(u,k){
+  const part=PARTS.find(x=>x.k===k),mode=planMode(u.profile);if(!part) return {main:[],also:[],need:[]};
+  const mine=new Set(activePlan(u.profile).templates.flatMap(t=>t.items.map(i=>i.ex))),by={};
+  const score=e=>(lastResult(u,e.id)?8:0)+(mine.has(e.id)?4:0)+(canUse(e,mode)?2:0)+(mode==='gym'?e.eq/2:0);
+  Object.values(EXID).forEach(e=>{
+    if(e.id==='cardio'||!(e.hl||[]).some(h=>part.map.includes(h))) return;
+    const n=e.n.en.toLowerCase().replace(/^resistance /,'');if(!by[n]||score(e)>score(by[n])) by[n]=e;
   });
-  return out;
+  const all=Object.values(by).sort((a,b)=>b.eq-a.eq);
+  const ok=e=>canUse(e,mode),own=e=>part.map.includes(e.hl[0]),ids=f=>all.filter(f).map(e=>e.id);
+  return {main:ids(e=>ok(e)&&own(e)),also:ids(e=>ok(e)&&!own(e)),need:ids(e=>!ok(e)&&own(e)).concat(ids(e=>!ok(e)&&!own(e)))};
 }
+const hurtLast=(u,id)=>{const l=lastResult(u,id);return !!(l&&l.pain);};
 const partReps=id=>EXID[id].time?'30–45 s':(EXID[id].low?'8–12':'10–12');
-function partsName(sel){return sel.map(k=>{const x=PARTS.find(y=>y.k===k);return x?L(x):k;}).join(' · ');}
-function togglePart(k){UI.parts=UI.parts||[];UI.parts=UI.parts.includes(k)?UI.parts.filter(x=>x!==k):UI.parts.concat([k]);render();}
-function startPartsWorkout(){
-  const u=me(),sel=UI.parts||[],ids=partsExercises(u,sel);
-  if(!ids.length) return fail(tx('Choose at least one body part.','اختر عضلة واحدة على الأقل.'));
-  const rest=u.profile.mode==='gym'?'75 s':'60 s';
-  const items=ids.map(id=>({ex:id,sets:3,reps:partReps(id),rest,note:'',status:'pending',pain:false,logged:[]}));
-  u.active={idx:u.sessions.filter(x=>!x.custom).length,week:0,custom:true,day:partsName(sel),startedAt:Date.now(),items};
-  UI.f={};UI.pi=null;UI.rest=null;UI.hold=null;UI.setTimer=null;UI.look=false;UI.parts=[];saveDB();go('workout');
+function openPart(k){UI.part=k;go('parts');centerChip();}
+function showPart(k){save();UI.part=k;render();centerChip();}
+function bodyTap(ev){
+  const r=ev.currentTarget.getBoundingClientRect();if(!r.width) return;
+  const x=(ev.clientX-r.left)/r.width*100,y=(ev.clientY-r.top)/r.height*100,B=BODY_BOX[bodySex(me())];let best=null,bd=9;
+  for(const k in B) B[k].forEach(([l,t,w,h])=>{const dx=Math.max(l-x,0,x-l-w),dy=Math.max(t-y,0,y-t-h),d=Math.hypot(dx,dy)+w*h/2000;if(d<bd){bd=d;best=k;}});
+  if(best){if(UI.screen==='parts') showPart(best);else openPart(best);}
 }
+const picks=()=>UI.picks||(UI.picks=[]);
+function togglePick(id){const p=picks(),i=p.findIndex(x=>x.id===id);if(i>=0) p.splice(i,1);else p.push({id,part:UI.part});UI.err='';render();}
+/* A short set for the part on screen: its own exercises first, never one that hurt last time, up to 4, on top of what is already picked for other parts */
+function suggestPicks(){const l=partList(me(),UI.part),ids=l.main.concat(l.also).filter(id=>!hurtLast(me(),id)).slice(0,4);UI.picks=picks().filter(x=>x.part!==UI.part&&!ids.includes(x.id)).concat(ids.map(id=>({id,part:UI.part})));UI.err='';render();}
+function pickItems(u){const rest=u.profile.mode==='gym'?'75 s':'60 s';return picks().map(p=>({ex:p.id,sets:3,reps:partReps(p.id),rest,note:'',status:'pending',pain:false,logged:[]}));}
+function startPartsWorkout(){
+  const u=me(),items=pickItems(u);
+  if(u.active) return go('workout');
+  if(!items.length) return fail(tx('Pick at least one exercise.','اختر تمريناً واحداً على الأقل.'));
+  const ps=PARTS.filter(p=>picks().some(x=>x.part===p.k)).map(L);
+  u.active={idx:u.sessions.filter(x=>!x.custom).length,week:0,custom:true,day:joinList(ps.slice(0,3).map((x,i)=>i&&UI.lang!=='ar'?x.toLowerCase():x)),startedAt:Date.now(),items};
+  UI.f={};UI.pi=null;UI.rest=null;UI.hold=null;UI.setTimer=null;UI.look=false;UI.picks=[];saveDB();go('workout');
+}
+const bodyMap=(u,k)=>{const s=bodySex(u);return `<div class="z-map${k?'':' all'}" onclick="bodyTap(event)"><img src="images/body/base_${s}.webp" alt="${tx('Body from the front and the back. Tap a muscle.','الجسم من الأمام والخلف. اضغط عضلة.')}">${(k?[k]:PARTS.map(p=>p.k)).map(x=>`<img src="images/body/${x}_${s}.webp" alt="">`).join('')}<span>${tx('Front','الأمام')}</span><span>${tx('Back','الخلف')}</span></div>`;};
 SCREENS.parts=()=>{
-  const u=me(),sex=u.profile.sex||'male',sel=UI.parts||[],ids=partsExercises(u,sel);
-  const spots=PARTS.filter(x=>x.boxes.length).map(x=>x.boxes.map(([l,t,w,h])=>`<button class="hot-spot ${sel.includes(x.k)?'on':''}" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%" onclick="togglePart('${x.k}')" aria-label="${L(x)}"></button>`).join('')).join('');
-  const chips=PARTS.map(x=>`<button class="chip-btn ${sel.includes(x.k)?'on':''}" onclick="togglePart('${x.k}')">${L(x)}</button>`).join('');
-  const preview=ids.map(id=>`<div class="sessionrow"><span>${L(EXID[id].n)}</span><span class="muted">3 × ${planT(partReps(id))}</span></div>`).join('');
-  return `${topHTML('home')}
-  <h1>${tx('Workout by body part','تمرين حسب العضلة')}</h1>
-  <p>${tx('Tap the muscles you want to train. They turn red. Your exercises appear below.','اضغط العضلات التي تريد تدريبها. تتحول إلى اللون الأحمر، وتظهر تمارينها بالأسفل.')}</p>
-  ${msgHTML()}
-  <div class="map-wrap"><img src="images/onboard/onboard_${sex==='female'?'female':'male'}.webp" alt="">${spots}</div>
-  <div class="chips-wrap">${chips}</div>
-  <h2>${tx('Your exercises','تمارينك')}</h2>
-  <div class="card">${preview||`<p class="muted">${tx('Choose a body part to see exercises.','اختر عضلة لرؤية التمارين.')}</p>`}</div>
-  <button class="btn" onclick="startPartsWorkout()" ${ids.length?'':'disabled'}>${tx('Build my workout','أنشئ تمريني')}</button>
-  <div style="text-align:center"><button class="link" onclick="go('home')">${tx('Back to today','العودة إلى اليوم')}</button></div>`;
+  const u=me(),sex=u.profile.sex||'male',mode=planMode(u.profile);
+  if(!PARTS.some(p=>p.k===UI.part)) UI.part='chest';
+  const part=PARTS.find(p=>p.k===UI.part),l=partList(u,part.k),n=l.main.length+l.also.length,all=n+l.need.length,sel=picks(),items=pickItems(u);
+  const row=(id,need)=>{const e=EXID[id],on=sel.some(x=>x.id===id),g=gearList([{ex:id}],mode),lr=lastResult(u,id),nm=esc(L(e.n));
+    return `<div class="z-pk${on?' on':''}"><button class="z-rw" onclick="openSheet({type:'ex',id:'${id}'})">${zThumb(id,sex)}<span><b>${nm}</b><small>${need?tx('Needs ','يحتاج '):''}${g.length?joinList(g.map((x,i)=>(i||need)&&UI.lang!=='ar'?x.toLowerCase():x)):tx('No equipment','بدون معدات')}${lr&&lr.kg!=null?tx(', last ','، آخر مرة ')+zW(lr.kg):''}</small>${hurtLast(u,id)?`<small style="color:var(--red2)">${tx('This one hurt last time','آلمك هذا في المرة السابقة')}</small>`:''}</span></button><button class="ad" aria-pressed="${on}" aria-label="${on?tx('Remove ','إزالة '):tx('Add ','إضافة ')}${nm}" onclick="togglePick('${id}')">${on?Z_TICK:zi('plus')}</button></div>`;};
+  const low=UI.lang==='ar'?L(part):L(part).toLowerCase();
+  return `${zBack('home',tx('Tap a muscle','اضغط عضلة'))}${msgHTML()}
+  ${bodyMap(u,part.k)}
+  <div class="z-chips sc1" style="margin-top:12px">${PARTS.map(p=>`<button class="${p.k===part.k?'on':''}" aria-pressed="${p.k===part.k}" onclick="showPart('${p.k}')">${L(p)}</button>`).join('')}</div>
+  <h2 class="z-sec row2"><span>${L(part)}<small class="muted" style="display:block;font-weight:400;font-size:14.5px">${l.need.length?tx(exN(all)+', '+n+' you can do now',exN(all)+'، '+n+' منها متاحة لك الآن'):exN(all)}</small></span>${n>1?`<button class="z-tx" onclick="suggestPicks()">${tx('Pick '+Math.min(4,n)+' for me','اختر لي '+Math.min(4,n))}</button>`:''}</h2>
+  ${l.main.length?`<div class="z-card z-ls">${l.main.map(x=>row(x)).join('')}</div>`:''}
+  ${l.also.length?`<h2 class="z-sec">${l.main.length?tx('These work your '+low+' too','هذه تدرّب '+low+' أيضاً'):tx('These work your '+low,'هذه تدرّب '+low)}</h2><div class="z-card z-ls">${l.also.map(x=>row(x)).join('')}</div>`:''}
+  ${l.need.length?`<h2 class="z-sec">${tx('These need more equipment','هذه تحتاج معدات أخرى')}</h2><div class="z-card z-ls">${l.need.map(x=>row(x,true)).join('')}</div>`:''}
+  ${!all?`<div class="z-card">${tx('Repzo has no exercise for this one yet.','لا يوجد في Repzo تمرين لهذه العضلة بعد.')}</div>`:''}
+  <p class="z-hint">${tx('Tap a photo to see how to do it. A workout you build here is extra, so your program stays where it is.','اضغط الصورة لترى طريقة الأداء. التمرين الذي تبنيه هنا إضافي، ويبقى برنامجك كما هو.')}</p>
+  ${u.active||sel.length?'<div style="height:76px"></div>':''}
+  ${u.active?`<div class="z-pick"><span>${tx('You have a workout open','لديك تمرين مفتوح')}</span><button onclick="go('workout')">${tx('Continue it','تابعه')}</button></div>`:sel.length?`<div class="z-pick" role="status"><span><b>${exN(sel.length)}</b>${tx('about ','حوالي ')}${minN(estMinutes({items}))}</span><button onclick="startPartsWorkout()">${tx('Start workout','ابدأ التمرين')}</button></div>`:''}
+  ${navHTML()}`;
 };
 
 /* ---- Workout player: timers, sets, rest, cardio ---- */
@@ -1789,7 +1809,7 @@ SCREENS.program=()=>{
   ${fold('goal',tx('Change my goal or days','تغيير الهدف أو الأيام'),form)}
   ${own?`<button class="z-go line" onclick="custUseThugfit()">${tx('Go back to the THUGFIT program','العودة إلى برنامج THUGFIT')}</button>`:''}
   <h2 class="z-sec">${tx('Try something else','جرّب شيئاً آخر')}</h2>
-  <div class="z-pl"><button onclick="go('custom')"><img src="images/onboard/onboard_gym.webp" alt=""><b>${own?tx('Edit my program','عدّل برنامجي'):tx('Build your own','أنشئ برنامجك')}</b><small>${tx('Choose every exercise','اختر كل تمرين')}</small></button><button onclick="UI.parts=[];go('parts')"><img src="images/onboard/onboard_home.webp" alt=""><b>${tx('One body part','عضلة واحدة')}</b><small>${tx('A single workout','تمرين واحد فقط')}</small></button></div>
+  <div class="z-pl"><button onclick="go('custom')"><img src="images/onboard/onboard_gym.webp" alt=""><b>${own?tx('Edit my program','عدّل برنامجي'):tx('Build your own','أنشئ برنامجك')}</b><small>${tx('Choose every exercise','اختر كل تمرين')}</small></button><button onclick="openPart(UI.part)"><img src="images/onboard/onboard_home.webp" alt=""><b>${tx('Train a body part','درّب عضلة معينة')}</b><small>${tx('See every exercise for it','شاهد كل تمارينها')}</small></button></div>
   ${libraryHTML()}
   ${navHTML()}`;
 };
@@ -2053,7 +2073,8 @@ function sheetHTML(){
       <h2>${tx('How to do it','طريقة الأداء')}</h2>
       ${instrHTML(ex.id,ex)}
       <h2>${tx('Key point','نقطة مهمة')}</h2><p style="color:var(--text);font-size:15px">${L(ex.cue)}</p>
-      <p class="muted" style="font-size:12px">${tx('Stop if you feel sharp pain. Mark it with the pain box on the workout screen.','توقف إذا شعرت بألم حاد. سجّله من خانة الألم في شاشة التمرين.')}</p>
+      <p class="muted" style="font-size:12px">${tx('Stop if you feel sharp pain. Press It hurts on the workout screen.','توقف إذا شعرت بألم حاد. اضغط يؤلمني في شاشة التمرين.')}</p>
+      ${UI.screen==='parts'&&u&&!u.active?(q=>`<button class="z-go${q?' line':''}" onclick="togglePick('${ex.id}');closeSheet()">${q?tx('Take it out of my workout','إزالته من تمريني'):tx('Add to my workout','أضفه إلى تمريني')}</button>`)(picks().some(x=>x.id===ex.id)):''}
     </div></div>`;
   }
   if(s.type==='finish'){
