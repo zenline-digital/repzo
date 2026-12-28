@@ -2,7 +2,7 @@
 // start: Stripe's payment page for a plan that renews. cancel / keep: stop the renewals, or take that back.
 // card: Stripe's page to change the card.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { access, aed, cors, day, ensureOffer, ensureProduct, json, LIVE, mail, type PlanKey, PLANS, productId, SITE, stripe, sync, TRIAL_DAYS } from '../_shared/stripe.ts';
+import { access, aed, cors, day, ensureOffer, ensureProduct, json, LIVE, mail, OFFER_END, type PlanKey, PLANS, productId, SITE, stripe, sync, TRIAL_DAYS } from '../_shared/stripe.ts';
 
 const no = (code: string, error: string, status = 409) => json({ error, code }, status);
 
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
       if (e1 || e2 || !get) return no('again', 'Something went wrong. Please try again.', 500);
       if (live) { await sync(admin, live.id); return no(live.status === 'past_due' || live.status === 'unpaid' ? 'late' : 'active', live.status === 'past_due' || live.status === 'unpaid' ? 'Your last payment did not go through. Please update your card.' : 'You already have an active subscription.'); }
       if (act?.length) return no('active', 'You already have an active subscription.');
-      const trial = get.trial ? TRIAL_DAYS : 0; const first = get.offer ? p.first : p.amount;
+      const trial = get.trial ? TRIAL_DAYS : 0; const first = get.offer && Date.now() <= OFFER_END ? p.first : p.amount;
       // Never charge other than what their screen said.
       if (Number(body.trial) !== trial || Number(body.first) !== first || Number(body.renew) !== p.amount) return no('price', 'The price has changed. Please reload the page and look again.');
 

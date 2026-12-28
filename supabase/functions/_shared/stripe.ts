@@ -14,6 +14,7 @@ export const PLANS = {
   ae_yearly: { name: 'Repzo yearly', amount: 9900, first: 5000, interval: 'year', count: 1, every: 'every year' }, // first: the New Year offer
 } as const;
 export type PlanKey = keyof typeof PLANS;
+export const OFFER_END = Date.parse('2027-01-31T23:59:59+04:00'); // the first-year price is for plans started by then
 export const TRIAL_DAYS = 3;
 export const SITE = 'https://repzo.thethugfit.com';
 const PRODUCT = 'repzo-membership';
