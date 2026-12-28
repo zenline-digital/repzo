@@ -683,6 +683,7 @@ function obContinue(s){
     const yes=qKeys.some(k=>f[k]==='yes');
     const missing=qKeys.some(k=>!f[k]);
     if(missing) return fail(tx('Please answer all questions.','يرجى الإجابة عن جميع الأسئلة.'));
+    delete p.cleared;   /* a new answer needs a new yes from the doctor */
     if(yes){p.screen='stop';saveDB();return go('stop');}
     p.screen='ok';
   }
@@ -1034,15 +1035,35 @@ SCREENS.onboard=()=>{
   return `${head}${back}${msgHTML()}${body}`;
 };
 
+/* Stopped by the health check. "stop" stays saved as the answer they gave; "cleared" is the day they told us a doctor said yes. */
+const stopped=u=>u.profile.screen==='stop'&&!u.profile.cleared;
 SCREENS.stop=()=>{
-  const u=me(),p=u.profile;
+  if(UI.doc) return `${topHTML()}
+  <button class="back" onclick="UI.doc=false;UI.f={};UI.err='';render()">${tx('‹ Back','رجوع')}</button>
+  <h1 style="font-size:24px">${tx('My doctor said I can train','طبيبي قال إنني أستطيع التدريب')}</h1>${msgHTML()}
+  <p>${tx('Only continue if a doctor knows what you answered yes to and said you can do an exercise program.','تابع فقط إذا كان الطبيب يعرف الأسئلة التي أجبت عنها بنعم وقال إنك تستطيع اتباع برنامج تمارين.')}</p>
+  <div class="card"><ul style="margin:0;padding-inline-start:20px;color:var(--text);line-height:1.6">
+    <li>${tx('Did your doctor tell you to avoid something? Leave it out, or tap Swap in the workout.','هل طلب منك الطبيب تجنّب شيء؟ لا تفعله، أو اضغط «بدّل» أثناء التمرين.')}</li>
+    <li>${tx('Stop if something hurts.','توقف إذا شعرت بألم.')}</li>
+    <li>${tx('Chest pain, dizziness or trouble breathing? Stop at once and get medical help.','ألم في الصدر أو دوار أو صعوبة في التنفس؟ توقف فوراً واطلب مساعدة طبية.')}</li></ul></div>
+  <label class="chk" style="text-transform:none;letter-spacing:0;font-size:15px"><input type="checkbox" data-k="docOk" ${UI.f.docOk?'checked':''}><span>${tx('A doctor has seen me about this and said I can do an exercise program.','راجعت طبيباً بشأن ذلك وقال إنني أستطيع اتباع برنامج تمارين.')}</span></label>
+  <button class="btn" onclick="docClear()">${tx('Start my program','ابدأ برنامجي')}</button>
+  <p style="font-size:13px">${tx('We save today’s date with your answer. Your yes in the health check stays as you gave it.','نحفظ تاريخ اليوم مع إجابتك. وتبقى إجابتك بنعم في الفحص الصحي كما هي.')}</p>`;
   return `${topHTML()}
   <div class="card stop" style="border-color:var(--red)"><h1 style="font-size:22px">${tx('Please see a doctor first','يرجى مراجعة الطبيب أولاً')}</h1>
   <p>${tx('Based on your answers, speak with a doctor before you start an exercise program. Your program stays paused until then.','بناءً على إجاباتك، استشر طبيباً قبل البدء في برنامج تمارين. يبقى برنامجك متوقفاً حتى ذلك.')}</p></div>
+  <button class="btn" onclick="UI.doc=true;UI.f={};UI.err='';render();window.scrollTo(0,0)">${tx('My doctor said I can train','طبيبي قال إنني أستطيع التدريب')}</button>
   <button class="btn ghost" onclick="p0();">${tx('I made a mistake, review my answers','أخطأت، أريد مراجعة إجاباتي')}</button>
   <button class="btn ghost" onclick="logout()">${tx('Log out','تسجيل الخروج')}</button>`;
 };
-function p0(){const u=me();u.profile.screen='ok';u.profile.setupDone=false;UI.ob=8;saveDB();go('onboard');}
+function docClear(){
+  save();const u=me(),p=u.profile;
+  if(!UI.f.docOk) return fail(tx('Tick the box first, if it is true.','ضع علامة في المربع أولاً، إذا كان ذلك صحيحاً.'));
+  p.cleared=todayStr();UI.doc=false;
+  if(p.setupDone){saveDB();UI.f={};go('home');}else finishSetup();
+  UI.ok=tx('Your program is ready. Start light, and stop if something hurts.','برنامجك جاهز. ابدأ بأوزان خفيفة، وتوقف إذا شعرت بألم.');render();
+}
+function p0(){const u=me();UI.doc=false;u.profile.screen='ok';u.profile.setupDone=false;UI.ob=8;saveDB();go('onboard');}
 
 /* ---- Dashboard ---- */
 /* =====================================================================
@@ -2047,7 +2068,7 @@ SCREENS.acct=()=>{
     const on=!u.consent.marketingOptOut;
     return `${zBack('profile',tx('Offers and messages','العروض والرسائل'))}<div class="z-card"><b>${on?tx('Offers are on','العروض مفعّلة'):tx('Offers are off','العروض متوقفة')}</b><p>${on?tx('THUGFIT sends offers to your email and phone.','يرسل THUGFIT العروض إلى بريدك وهاتفك.'):tx('You will not receive offers.','لن تصلك العروض.')}</p><button class="z-go ${on?'line':''}" onclick="toggleMarketing()">${on?tx('Stop marketing messages','إيقاف رسائل التسويق'):tx('Turn marketing messages on','تفعيل رسائل التسويق')}</button></div>${navHTML()}`;
   }
-  if(k==='data') return `${zBack('profile',tx('Privacy and my data','الخصوصية وبياناتي'))}${msgHTML()}<div class="z-card"><p style="margin:0">${tx('Your progress photos stay only on your phone or computer. They are never sent to Repzo. The people who run Repzo can see your account details, training profile, weight and workouts, so they can run the app and help you. Other members cannot see them.','تبقى صور تقدمك على هاتفك أو جهازك فقط، ولا تُرسل أبداً إلى ريبزو. يمكن للقائمين على ريبزو رؤية بيانات حسابك وملفك التدريبي ووزنك وتمارينك، لتشغيل التطبيق ومساعدتك. لا يمكن للأعضاء الآخرين رؤيتها.')}</p></div>
+  if(k==='data') return `${zBack('profile',tx('Privacy and my data','الخصوصية وبياناتي'))}${msgHTML()}<div class="z-card"><p style="margin:0">${tx('Your progress photos stay only on your phone or computer. They are never sent to Repzo. The people who run Repzo can see your account details, training profile, weight and workouts, so they can run the app and help you. Other members cannot see them.','تبقى صور تقدمك على هاتفك أو جهازك فقط، ولا تُرسل أبداً إلى ريبزو. يمكن للقائمين على ريبزو رؤية بيانات حسابك وملفك التدريبي ووزنك وتمارينك، لتشغيل التطبيق ومساعدتك. لا يمكن للأعضاء الآخرين رؤيتها.')}</p></div>${u.profile.screen==='stop'&&u.profile.cleared?`<div class="z-card" style="margin-top:10px"><p style="margin:0">${tx('On '+fdate(u.profile.cleared)+' you told us that a doctor said you can train.','في '+fdate(u.profile.cleared)+' أخبرتنا أن طبيباً قال إنك تستطيع التدريب.')}</p></div>`:''}
     <div class="z-card" style="padding:2px 14px;margin-top:10px">${legal('terms',tx('Terms','الشروط'))}${legal('privacy',tx('Privacy','الخصوصية'))}${legal('health',tx('Health disclaimer','إخلاء المسؤولية الصحية'))}</div>
     <button class="z-go line" onclick="downloadMyData()">${tx('Download my data','تنزيل بياناتي')}</button><div style="text-align:center"><button class="z-tx" onclick="deleteAccount()">${tx('Delete my account and data','حذف حسابي وبياناتي')}</button></div>${navHTML()}`;
   if(k==='help'){
@@ -2184,9 +2205,9 @@ function route(){
   if(UI.recovery){ UI.screen='newpass'; return; }
   const u=me();
   if(u&&u.dob&&!u.profile.dob) u.profile.dob=u.dob;
-  if(!u){ if(!PUBLIC.includes(UI.screen)) UI.screen='welcome'; return; }
+  if(!u){ UI.doc=false; if(!PUBLIC.includes(UI.screen)) UI.screen='welcome'; return; }
   if(!u.verified){ UI.screen='verify'; UI.pendingId=u.id; return; }
-  if(u.profile.screen==='stop'&&UI.screen!=='stop'){ UI.screen='stop'; return; }
+  if(stopped(u)){ UI.screen='stop'; return; }
   if(!u.profile.profileDone){
     if(UI.screen!=='finish'){ UI.screen='finish'; UI.f={...splitPhone(u.phone),name:u.name,email:u.email,country:u.country,region:u.region,countryOther:u.countryOther,dob:u.dob}; }
     return;
