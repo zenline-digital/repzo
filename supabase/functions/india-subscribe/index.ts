@@ -1,5 +1,5 @@
 // Edge Function: india-subscribe
-// Starts a rupee plan for a member whose country is India. Razorpay's window then asks for the UPI approval.
+// Starts a rupee plan for a member whose country is India and whose mobile number is Indian (+91). Razorpay's window then asks for the UPI approval.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { cors, json, LIVE, type PlanKey, PLANS, razorpay, terms } from '../_shared/india.ts';
 
@@ -19,8 +19,10 @@ Deno.serve(async (req) => {
     if (!planId || !Deno.env.get('RAZORPAY_KEY_ID')) return json({ error: 'UPI payment is not open yet. Please try again later.' }, 503);
 
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const { data: m } = await admin.from('members').select('country').eq('id', user.id).maybeSingle();
-    if (m?.country !== 'IN') return json({ error: 'These prices are for members in India.' }, 403);
+    const { data: m } = await admin.from('members').select('country,phone').eq('id', user.id).maybeSingle();
+    if (m?.country !== 'IN' || !/^\+91\d{10}$/.test(String(m.phone || '').replace(/[\s-]/g, ''))) {
+      return json({ error: 'These prices are for members in India with an Indian mobile number (+91).' }, 403);
+    }
     const { data: act, error: e1 } = await admin.from('subscriptions').select('id').eq('member_id', user.id).gt('expires_at', new Date().toISOString()).limit(1);
     const { data: past, error: e2 } = await admin.from('india_subscriptions').select('status,paid_until,cancelled').eq('member_id', user.id);
     if (e1 || e2) return json({ error: 'Could not start payment. Try again.' }, 500);

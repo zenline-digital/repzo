@@ -1546,7 +1546,7 @@ SCREENS.subscribe=()=>{
     <input data-k="cardCode" placeholder="AB123456" value="${esc(f.cardCode||'')}" style="text-transform:uppercase">
     <button class="btn" onclick="redeemCode()">${tx('Use my code','استخدم الرمز')}</button>
   </div>
-  <div class="card"><h3>${tx('Not a customer yet? Pay for 1 year','لست عميلاً بعد؟ ادفع لسنة')}</h3><span class="pill green" style="margin-bottom:6px">${tx('Limited-time offer','عرض لفترة محدودة')}</span><p style="font-size:22px;font-weight:800;margin:4px 0">AED 53.10 <span class="muted" style="font-size:13px;font-weight:400">${tx('for 1 year','لمدة سنة')}</span></p><p class="muted" style="font-size:12px;line-height:1.5">${tx('This is the AED 50 plan price plus the card processing fee added at checkout (AED 3.10).','هذا هو سعر الخطة 50 درهماً مع رسوم معالجة البطاقة المضافة عند الدفع (3.10 درهم).')}</p><p style="font-size:13px;line-height:1.5"><b>${tx('New payment plans are coming soon. Grab this offer before the new plan arrives.','خطط دفع جديدة قريباً. استفد من هذا العرض قبل وصول الخطة الجديدة.')}</b></p><p class="muted" style="font-size:11px;line-height:1.5">${tx('Conditions: this price is available for a limited time and may end without notice. Your year runs for 12 months from the day payment is confirmed and does not renew automatically. Plan changes will be announced in the app before they take effect.','الشروط: هذا السعر متاح لفترة محدودة وقد ينتهي دون إشعار. تبدأ سنتك 12 شهراً من يوم تأكيد الدفع ولا تتجدد تلقائياً. ستُعلن تغييرات الخطة داخل التطبيق قبل سريانها.')}</p><button class="btn ghost" onclick="payNow()">${tx('Pay AED 53.10 for 1 year','ادفع 53.10 درهم لمدة سنة')}</button></div>
+  ${inWhyAed()}<div class="card"><h3>${tx('Not a customer yet? Pay for 1 year','لست عميلاً بعد؟ ادفع لسنة')}</h3><span class="pill green" style="margin-bottom:6px">${tx('Limited-time offer','عرض لفترة محدودة')}</span><p style="font-size:22px;font-weight:800;margin:4px 0">AED 53.10 <span class="muted" style="font-size:13px;font-weight:400">${tx('for 1 year','لمدة سنة')}</span></p><p class="muted" style="font-size:12px;line-height:1.5">${tx('This is the AED 50 plan price plus the card processing fee added at checkout (AED 3.10).','هذا هو سعر الخطة 50 درهماً مع رسوم معالجة البطاقة المضافة عند الدفع (3.10 درهم).')}</p><p style="font-size:13px;line-height:1.5"><b>${tx('New payment plans are coming soon. Grab this offer before the new plan arrives.','خطط دفع جديدة قريباً. استفد من هذا العرض قبل وصول الخطة الجديدة.')}</b></p><p class="muted" style="font-size:11px;line-height:1.5">${tx('Conditions: this price is available for a limited time and may end without notice. Your year runs for 12 months from the day payment is confirmed and does not renew automatically. Plan changes will be announced in the app before they take effect.','الشروط: هذا السعر متاح لفترة محدودة وقد ينتهي دون إشعار. تبدأ سنتك 12 شهراً من يوم تأكيد الدفع ولا تتجدد تلقائياً. ستُعلن تغييرات الخطة داخل التطبيق قبل سريانها.')}</p><button class="btn ghost" onclick="payNow()">${tx('Pay AED 53.10 for 1 year','ادفع 53.10 درهم لمدة سنة')}</button></div>
   <button class="link" onclick="loadSub()">${tx('Already paid? Tap to refresh','دفعت بالفعل؟ اضغط للتحديث')}</button><br>
   <button class="link" onclick="logout()">${tx('Log out','تسجيل الخروج')}</button>`;
 
@@ -2000,7 +2000,8 @@ async function payNow(){
 }
 /* =====================================================================
    INDIA PLANS (rupees, UPI AutoPay through Razorpay)
-   Only members whose country is India see these. Everyone else keeps the AED plan.
+   Only members whose country is India and whose mobile number is Indian (+91) see these.
+   Everyone else keeps the AED plan. A rupee plan that is already running stays, whatever the number is later.
    Keep the amounts the same as PLANS in supabase/functions/_shared/india.ts.
    ===================================================================== */
 const IN_PLANS={
@@ -2008,7 +2009,9 @@ const IN_PLANS={
   in_yearly:{renew:999,freeDays:7,every:'year'},
   in_monthly:{renew:199,freeDays:7,every:'month'}
 };
-const inIndia=()=>{const u=me();return !!u&&u.country==='IN';};
+const inIndia=()=>{const u=me();return !!u&&u.country==='IN'&&/^\+91\d{10}$/.test(String(u.phone||'').replace(/[\s-]/g,''));};
+/* India chosen, but with another country's number: the AED plan, and why */
+const inWhyAed=()=>{const u=me();return u&&u.country==='IN'&&!inIndia()?`<p>${tx('Rupee plans are for Indian mobile numbers (+91). Your number is from another country, so you see the UAE plan.','خطط الروبية لأرقام الجوال الهندية (+91). رقمك من دولة أخرى، لذلك تظهر لك خطة الإمارات.')}</p>`:'';};
 const inr=n=>'₹'+n.toLocaleString('en-IN');
 const inDate=d=>new Date(d).toLocaleDateString(UI.lang==='ar'?'ar-AE':'en-GB',{day:'numeric',month:'short',year:'numeric'});
 const inName=k=>({in_launch:tx('First 3 months','أول 3 أشهر'),in_yearly:tx('Yearly','سنوي'),in_monthly:tx('Monthly','شهري')})[k]||'';
