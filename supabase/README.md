@@ -1,6 +1,7 @@
 # Card plans that renew (UAE, GCC and other countries): going live
 
-Monthly AED 15, 3 months AED 35, yearly AED 50 for the first year and then AED 99. 3 free days, card first.
+Monthly AED 15, 3 months AED 35, yearly AED 50 for the first year and then AED 99. Monthly is paid on the day.
+3 months and yearly start with 3 free days, card first.
 Nothing here is live until each step is done. Do them in this order.
 
 1. In Stripe, live mode, edit the Repzo key and give it these permissions. Never put a key in this repository.
@@ -37,5 +38,6 @@ The amounts are in two places that must match: `PLANS` in `functions/_shared/str
 The New Year offer ends by itself on 31 January 2027, Dubai time: `OFFER_END` and `AE_OFFER_END`, in the same two files.
 People who started by then keep their first year.
 
-Who gets what: 3 free days before a first plan of any kind, once for each account and mobile number. The first-year price
+Who gets what: 3 free days on 3 months or yearly, only before a first plan of any kind (a paid month counts), once for each account, mobile number and email address,
+also after the account is deleted (`used_trials` keeps a one-way code of the address). Cancelling in the free days ends them at once. The first-year price
 once for each account and mobile number. Members who paid once or used a code have no saved card and are never charged.

@@ -9,13 +9,13 @@ export const json = (b: unknown, status = 200) =>
 
 // Amounts are in fils and include the card fee. Keep them the same as AE_PLANS in index.html.
 export const PLANS = {
-  ae_monthly: { name: 'Repzo monthly', amount: 1500, first: 1500, interval: 'month', count: 1, every: 'every month' },
-  ae_quarter: { name: 'Repzo 3 months', amount: 3500, first: 3500, interval: 'month', count: 3, every: 'every 3 months' },
-  ae_yearly: { name: 'Repzo yearly', amount: 9900, first: 5000, interval: 'year', count: 1, every: 'every year' }, // first: the New Year offer
+  ae_monthly: { name: 'Repzo monthly', amount: 1500, first: 1500, trial: false, interval: 'month', count: 1, every: 'every month' },
+  ae_quarter: { name: 'Repzo 3 months', amount: 3500, first: 3500, trial: true, interval: 'month', count: 3, every: 'every 3 months' },
+  ae_yearly: { name: 'Repzo yearly', amount: 9900, first: 5000, trial: true, interval: 'year', count: 1, every: 'every year' }, // first: the New Year offer
 } as const;
 export type PlanKey = keyof typeof PLANS;
 export const OFFER_END = Date.parse('2027-01-31T23:59:59+04:00'); // the first-year price is for plans started by then
-export const TRIAL_DAYS = 3;
+export const TRIAL_DAYS = 3; // for the plans with trial: true. Monthly is paid on the day
 export const SITE = 'https://repzo.thethugfit.com';
 const PRODUCT = 'repzo-membership';
 const DAY = 864e5;

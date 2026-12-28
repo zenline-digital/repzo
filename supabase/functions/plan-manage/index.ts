@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
       if (e1 || e2 || !get) return no('again', 'Something went wrong. Please try again.', 500);
       if (live) { await sync(admin, live.id); return no(live.status === 'past_due' || live.status === 'unpaid' ? 'late' : 'active', live.status === 'past_due' || live.status === 'unpaid' ? 'Your last payment did not go through. Please update your card.' : 'You already have an active subscription.'); }
       if (act?.length) return no('active', 'You already have an active subscription.');
-      const trial = get.trial ? TRIAL_DAYS : 0; const first = get.offer && Date.now() <= OFFER_END ? p.first : p.amount;
+      const trial = get.trial && p.trial ? TRIAL_DAYS : 0; const first = get.offer && Date.now() <= OFFER_END ? p.first : p.amount;
       // Never charge other than what their screen said.
       if (Number(body.trial) !== trial || Number(body.first) !== first || Number(body.renew) !== p.amount) return no('price', 'The price has changed. Please reload the page and look again.');
 
@@ -71,11 +71,13 @@ Deno.serve(async (req) => {
     if (!live) return no('none', 'There is no running plan to change.', 404);
     if (body.action === 'cancel') {
       const late = ['past_due', 'unpaid'].includes(live.status);
-      // A plan with a failed payment stops at once, so Stripe doesn't try the card again. Others stay open to the end of the paid or free time.
-      if (late) await stripe('subscriptions/' + live.id, null, 'DELETE');
+      // A plan with a failed payment stops at once, so Stripe doesn't try the card again. Free days end at once too, and are not given again.
+      // A paid plan stays open to the end of the paid time.
+      const free = live.status === 'trialing';
+      if (late || free) await stripe('subscriptions/' + live.id, null, 'DELETE');
       else await stripe('subscriptions/' + live.id, { cancel_at_period_end: 'true' });
       const r = await sync(admin, live.id);
-      await mail(user.email || '', 'Your Repzo plan is cancelled', late ? 'Your plan is cancelled. We will not take any more payments.' : `Your plan is cancelled. We will not take any more payments. You can use Repzo until ${day(r?.until || access(live).until)}.`);
+      await mail(user.email || '', 'Your Repzo plan is cancelled', free ? 'Your plan is cancelled and your free days have ended. Nothing was charged. You can start a paid plan at any time in Repzo.' : late ? 'Your plan is cancelled. We will not take any more payments.' : `Your plan is cancelled. We will not take any more payments. You can use Repzo until ${day(r?.until || access(live).until)}.`);
       return json({ ok: true });
     }
     if (body.action === 'keep') {
