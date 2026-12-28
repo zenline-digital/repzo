@@ -1452,7 +1452,7 @@ function instrHTML(id,ex){
 /* Library exercise IDs that have a different photo file name */
 const EX_PHOTO_ID={"pushdown": "triceps_pushdown", "latpull": "lat_pulldown", "row": "seated_cable_row", "deadbug": "dead_bug", "goblet": "goblet_squat", "dbrow": "dumbbell_row", "dbshoulder": "dumbbell_shoulder_press", "dbrdl": "dumbbell_rdl", "legpress": "leg_press", "bsquat": "bodyweight_squat", "bridge": "glute_bridge", "band": "band_pull_apart", "calfgym": "calf_raise", "pushup": "pushup", "plank": "plank", "tempo_goblet_squat": "goblet_squat", "banded_clamshell": "clamshell"};
 function photoId(id){return EX_PHOTO_ID[id]||id;}
-const NO_PHOTO=['chair_squat','split_squat','low_step_up','fire_hydrant','side_plank_knees','cardio'];
+const NO_PHOTO=['split_squat','low_step_up','fire_hydrant','side_plank_knees','cardio'];
 function exImg(id,sex,pos){ if(NO_PHOTO.includes(id)) return ''; return `images/exercises/${photoId(id)}_${sex}_${pos}.webp`;}
 function photoBox(src,label){
   return `<div><div style="position:relative;border-radius:12px;overflow:hidden;background:#fff"><img src="${src}" alt="" draggable="false" oncontextmenu="return false" onerror="this.style.display='none';this.parentElement.style.display='none';this.parentElement.nextElementSibling.style.display='flex'" style="width:100%;height:auto;object-fit:contain;background:#fff;display:block;user-select:none;-webkit-user-select:none;pointer-events:none"></div><div class="ph" style="display:none;width:100%;height:120px;font-size:12px">${tx('Photo coming soon','الصورة قريباً')}</div><div class="muted" style="font-size:11px;text-align:center;margin-top:4px">${label}</div></div>`;
