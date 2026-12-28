@@ -2,7 +2,7 @@
 
 Nothing in this folder is live until each step is done. Do them in this order.
 
-1. At Razorpay, in test mode first: make two plans, ₹199 every month and ₹999 every year.
+1. At Razorpay, in test mode first: make two plans, ₹99 every month and ₹799 every year.
 2. In Supabase, add the secrets `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
    `RAZORPAY_PLAN_MONTHLY` and `RAZORPAY_PLAN_YEARLY`. Never put them in this repository.
 3. Run `migrations/20261228_india_subscriptions.sql`.

@@ -1,6 +1,6 @@
 // Shared by the India payment functions: plans, Razorpay calls and access dates.
 // Secrets needed: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET,
-// RAZORPAY_PLAN_MONTHLY (₹199 every month) and RAZORPAY_PLAN_YEARLY (₹999 every year).
+// RAZORPAY_PLAN_MONTHLY (₹99 every month) and RAZORPAY_PLAN_YEARLY (₹799 every year).
 
 export const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -13,11 +13,11 @@ export type PlanKey = 'in_launch' | 'in_yearly' | 'in_monthly';
 
 // Amounts are in paise. Keep them the same as IN_PLANS in index.html.
 export const PLANS = {
-  // ₹299 today covers 3 months, then ₹199 a month. New members only.
-  in_launch: { env: 'RAZORPAY_PLAN_MONTHLY', renew: 19900, upfront: 29900, freeDays: 0, firstMonths: 3, cycles: 120, once: true },
+  // ₹199 today covers 3 months, then ₹99 a month. New members only.
+  in_launch: { env: 'RAZORPAY_PLAN_MONTHLY', renew: 9900, upfront: 19900, freeDays: 0, firstMonths: 3, cycles: 120, once: true },
   // 7 days free for a new member, then the full price.
-  in_yearly: { env: 'RAZORPAY_PLAN_YEARLY', renew: 99900, upfront: 0, freeDays: 7, firstMonths: 0, cycles: 10, once: false },
-  in_monthly: { env: 'RAZORPAY_PLAN_MONTHLY', renew: 19900, upfront: 0, freeDays: 7, firstMonths: 0, cycles: 120, once: false },
+  in_yearly: { env: 'RAZORPAY_PLAN_YEARLY', renew: 79900, upfront: 0, freeDays: 7, firstMonths: 0, cycles: 10, once: false },
+  in_monthly: { env: 'RAZORPAY_PLAN_MONTHLY', renew: 9900, upfront: 0, freeDays: 7, firstMonths: 0, cycles: 120, once: false },
 } as const;
 
 export function addMonths(d: Date, n: number): Date {
