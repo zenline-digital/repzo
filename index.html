@@ -271,7 +271,7 @@ async function syncUserData(u){
 /* =====================================================================
    UI STATE + HELPERS
    ===================================================================== */
-const UI={lang:(()=>{try{return localStorage.getItem('repzo_lang')==='ar'?'ar':'en';}catch(e){return 'en';}})(),screen:'welcome',f:{},err:'',ok:'',ob:0,sheet:null,editing:null,pendingId:null,demoCode:'',cmpA:'',cmpB:'',adminOk:false,selClient:null};
+const UI={lang:(()=>{try{return localStorage.getItem('repzo_lang')==='ar'?'ar':'en';}catch(e){return 'en';}})(),screen:'welcome',f:{},err:'',ok:'',ob:null,sheet:null,editing:null,pendingId:null,demoCode:'',cmpA:'',cmpB:'',adminOk:false,selClient:null};
 const tx=(e,a)=>UI.lang==='ar'?a:e;
 const L=o=>o[UI.lang];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -533,6 +533,7 @@ function progDone(u){ return Math.max(0,u.sessions.filter(x=>!x.custom).length-(
 function newProgram(u){ u.profile.base=u.sessions.filter(x=>!x.custom).length; }
 function startNextProgram(){ const u=me(); newProgram(u); u.profile.started=todayStr(); saveDB(); UI.err=''; UI.ok=tx('Your next program has started. You can change the goal, days or length below.','بدأ برنامجك التالي. يمكنك تغيير الهدف أو الأيام أو المدة أدناه.'); go('program',true); }
 const BODY_TYPES=p=>p.sex==='female'?[['slim_lean',tx('Slim & Lean','نحيفة ورشيقة')],['toned_sculpted',tx('Toned & Sculpted','متناسقة ومشدودة')],['strong_curvy',tx('Strong & Curvy','قوية ومنحنية')]]:[['lean',tx('Lean','نحيف رياضي')],['medium',tx('Medium','متوسط')],['muscular',tx('Muscular','عضلي')]];
+const EXP_NAME={beginner:{en:'Beginner',ar:'مبتدئ'},intermediate:{en:'Intermediate',ar:'متوسط'},advanced:{en:'Advanced',ar:'متقدم'}};
 const bodyLabel=p=>(BODY_TYPES(p).find(x=>x[0]===p.bodyType)||['',''])[1];
 function planTotal(plan){ return plan.source==='custom'?plan.templates.length:plan.days*plan.weeks; }
 function buildPlan(p){
@@ -543,11 +544,11 @@ function buildPlan(p){
 /* Starting weight estimate. Clearly labelled as an estimate on screen. */
 function estStart(p,ex){
   if(!ex.f||ex.eq===0) return null;
-  const expM={beginner:0.7,intermediate:1,advanced:1.25}[p.exp]||1;
+  const expM={beginner:0.7,intermediate:1,advanced:1.25}[p.exp]||0.7;
   const sexM=p.sex==='female'?0.7:1;
   let pu=1;
-  if(ex.up&&p.pushMax!=null){pu=p.pushMax<8?0.8:(p.pushMax>20?1.15:1);}
-  let w=(+p.weight||70)*ex.f*expM*sexM*pu;
+  if(ex.up) pu=p.pushMax==null?0.8:p.pushMax<8?0.8:(p.pushMax>20?1.15:1);   /* the count is no longer asked: without it, start light */
+  let w=(+p.weight||(p.sex==='female'?50:60))*ex.f*expM*sexM*pu;
   if(ex.eq===1&&p.maxDb) w=Math.min(w,+p.maxDb);
   return r25(w);
 }
@@ -668,46 +669,53 @@ async function deleteAccount(){
    ONBOARDING (setup questions, asked once)
    ===================================================================== */
 const BT_GOAL={slim_lean:'lose',toned_sculpted:'maintain',strong_curvy:'gain',lean:'lose',medium:'maintain',muscular:'gain'};
-function nextStep(s){let n=s+1;if(n===4&&me()&&me().profile.mode==='gym') n=5;return n;}
-function backStep(s){let n=s-1;if(n===4&&me()&&me().profile.mode==='gym') n=3;return n;}
+/* Setup steps: 0 sex, 1 gym or home, 2 body type (gym) or goal (home), 3 health check, 4 summary.
+   Someone who left halfway comes back to the first step that still needs an answer. The health check is never skipped. */
+const OB_HEALTH=3,OB_COUNT=4;
+function obStart(p){
+  if(!p.sex) return 0;
+  if(!p.mode) return 1;
+  if(p.mode==='gym'?!BODY_TYPES(p).some(b=>b[0]===p.bodyType):!p.goal) return 2;
+  return OB_HEALTH;
+}
+/* Not asked in the setup: everyone starts light and can change these later (Program, and Account > My details).
+   An answer someone already gave stays. */
+function obDefaults(p){
+  if(!(+p.months>0)) p.months=3;
+  if(!p.exp) p.exp='beginner';
+  if(!p.days) p.days='3';
+  if(p.mode==='home'&&!p.equip) p.equip='none';
+}
 function pick(key,val,advance){
-  const u=me();u.profile[key]=val;
+  save();const u=me();u.profile[key]=val;
   if(key==='bodyType') u.profile.goal=BT_GOAL[val];
   saveDB();UI.err='';UI.ok='';
-  if(advance){UI.ob=nextStep(UI.ob||0);}
-  render();
+  if(advance){UI.ob=(UI.ob||0)+1;UI.f={};}
+  render();if(advance) window.scrollTo(0,0);
 }
 /* Accept decimals typed with '.' or ',' */
 function num(x){return parseFloat(String(x==null?'':x).replace(',','.'));}
+function obFail(m){fail(m);window.scrollTo(0,0);}
 function obContinue(s){
   save();const f=UI.f,u=me(),p=u.profile;
-  if(s===2){ if(f.maxDb!==undefined&&f.maxDb!==''&&(num(f.maxDb)<=0)) return fail(tx('Enter a weight above 0, or leave it empty.','أدخل وزناً أكبر من 0 أو اتركه فارغاً.')); p.maxDb=f.maxDb?num(f.maxDb):null; }
-  if(s===3){
-    if(!f.dob) return fail(tx('Enter your date of birth.','أدخل تاريخ ميلادك.'));
-    if(!(num(f.height)>=120&&num(f.height)<=230)) return fail(tx('Enter a height between 120 and 230 cm.','أدخل طولاً بين 120 و230 سم.'));
-    if(!(num(f.weight)>=30&&num(f.weight)<=250)) return fail(tx('Enter a weight between 30 and 250 kg.','أدخل وزناً بين 30 و250 كغ.'));
-    p.dob=f.dob;p.height=num(f.height);p.weight=num(f.weight);
-  }
-  if(s===5){
-    if(f.pushMax===''||f.pushMax==null) return fail(tx('Enter your best push-up count, or 0.','أدخل أفضل عدد تمارين ضغط، أو 0.'));
-    p.exp=f.exp||p.exp||'beginner';p.pushMax=+f.pushMax;
-  }
-  if(s===8){
+  if(s===OB_HEALTH){
     const qKeys=['q1','q2','q3'].concat((f.sex||p.sex)==='male'?[]:['q4']);
     const yes=qKeys.some(k=>f[k]==='yes');
     const missing=qKeys.some(k=>!f[k]);
-    if(missing) return fail(tx('Please answer all questions.','يرجى الإجابة عن جميع الأسئلة.'));
+    if(missing) return obFail(tx('Please answer all questions.','يرجى الإجابة عن جميع الأسئلة.'));
+    if(!p.dob&&!validAdultDob(f.dob)) return obFail(tx('Enter your date of birth. You must be 18 or older.','أدخل تاريخ ميلادك. يجب أن يكون عمرك 18 عاماً أو أكثر.'));
+    if(!p.dob) p.dob=f.dob;
     delete p.cleared;   /* a new answer needs a new yes from the doctor */
     if(yes){p.screen='stop';saveDB();return go('stop');}
-    p.screen='ok';
+    p.screen='ok';obDefaults(p);
   }
-  saveDB();UI.err='';UI.ob=nextStep(s);UI.f={};render();
+  saveDB();UI.err='';UI.ob=s+1;UI.f={};render();window.scrollTo(0,0);
 }
 function finishSetup(){
   const u=me(),p=u.profile;
-  p.setupDone=true;p.started=todayStr(); saveTrainingProfile(u);
-  if(!u.weights.length) u.weights.push({date:todayStr(),kg:+p.weight});
-  saveDB();UI.ob=0;UI.f={};go('home');
+  obDefaults(p);p.setupDone=true;p.started=todayStr(); saveTrainingProfile(u);
+  if(!u.weights.length&&+p.weight>0) u.weights.push({date:todayStr(),kg:+p.weight});
+  saveDB();UI.ob=null;UI.f={};go('home');
 }
 
 /* =====================================================================
@@ -765,12 +773,16 @@ const w1=kg=>Math.round(toUnit(kg)*10)/10;                       /* exact weight
 const wSug=kg=>unitOf()==='lb'?Math.max(2.5,Math.round(toUnit(kg)/2.5)*2.5):kg;   /* suggested weight, rounded to plates */
 function fmtW(kg){ return (Math.round(toUnit(kg)*10)/10)+' '+unitLabel(); }
 function setUnit(x){ const u=me(); if(!u) return; u.profile.unit=x; saveDB(); render(); }
-function addWeight(){
-  save();const u=me(),kg=fromUnit(num(UI.f.w_new));
-  if(!(kg>=30&&kg<=250)) return fail(tx('Enter a weight between 30 and 250 kg.','أدخل وزناً بين 30 و250 كغ.'));
+function logKg(u,kg){
   const i=u.weights.findIndex(w=>w.date===todayStr());
   if(i>=0) u.weights[i].kg=kg; else u.weights.push({date:todayStr(),kg});
   u.weights.sort((a,b)=>a.date.localeCompare(b.date));
+}
+const nowKg=u=>u.weights.length?u.weights.reduce((a,b)=>b.date>=a.date?b:a).kg:(+u.profile.weight||null);
+function addWeight(){
+  save();const u=me(),kg=fromUnit(num(UI.f.w_new));
+  if(!(kg>=30&&kg<=250)) return fail(tx('Enter a weight between 30 and 250 kg.','أدخل وزناً بين 30 و250 كغ.'));
+  logKg(u,kg);if(!(+u.profile.weight>0)) u.profile.weight=kg;
   UI.f={};saveDB();UI.ok=tx('Weight saved.','تم حفظ الوزن.');render();
 }
 function setPhotoConsent(){save();const u=me();if(!UI.f.photoConsent) return fail(tx('Please tick the privacy statement first.','يرجى تحديد بيان الخصوصية أولاً.'));u.consent.photos=todayStr();saveDB();if(sb) sb.from('consents').insert({member_id:u.id,consent_type:'photos',granted:true,granted_at:new Date().toISOString()}).then(()=>{}); UI.f={};render();}
@@ -962,10 +974,11 @@ async function saveNewPassword(){
 
 /* ---- Onboarding ---- */
 SCREENS.onboard=()=>{
-  const u=me(),p=u.profile,s=UI.ob||0,gymSkip=p.mode==='gym',STEPS=gymSkip?9:10,shown=(gymSkip&&s>4)?s:s+1,f=UI.f;
+  if(UI.ob==null) UI.ob=obStart(me().profile);
+  const u=me(),p=u.profile,s=UI.ob,f=UI.f;
   const head=`<div class="hdr">${brandHTML()}<div class="lang"><button class="${UI.lang==='en'?'on':''}" onclick="setLang('en')">EN</button> <button class="${UI.lang==='ar'?'on':''}" onclick="setLang('ar')">عربي</button></div></div>
-    <div class="step">${tx('Setup','الإعداد')} · ${shown} / ${STEPS}</div><div class="bar"><div style="width:${shown/STEPS*100}%"></div></div>`;
-  const back=s>0?`<button class="back" onclick="UI.ob=backStep(${s});UI.f={};render()">${tx('‹ Back','رجوع')}</button>`:'';
+    <div class="step">${s<OB_COUNT?`${tx('Setup','الإعداد')} · ${s+1} / ${OB_COUNT}`:tx('Setup done','اكتمل الإعداد')}</div><div class="bar"><div style="width:${Math.min(100,(s+1)/OB_COUNT*100)}%"></div></div>`;
+  const back=s>0?`<button class="back" onclick="UI.ob=${s-1};UI.f={};UI.err='';render();window.scrollTo(0,0)">${tx('‹ Back','رجوع')}</button>`:'';
   const opts=(items,key)=>`<div class="grid2">${items.map(([v,t,d,img])=>`<div class="opt ${p[key]===v?'on':''}" onclick="pick('${key}','${v}',true)">${img?`<img src="${img}" alt="">`:''}<b>${t}</b>${d?`<small>${d}</small>`:''}</div>`).join('')}</div>`;
   let body='';
   if(s===0){
@@ -992,47 +1005,12 @@ SCREENS.onboard=()=>{
       <p>${tx('This sets your exercises, sets, reps and cardio.','يحدد هذا تمارينك ومجموعاتك وتكراراتك وكارديو.')}</p>
       ${opts(items,'bodyType')}`;
     } else {
-      body=`<h1>${tx('What equipment do you have?','ما المعدات المتوفرة لديك؟')}</h1>
-      <p>${tx('Choose what matches your home.','اختر ما يناسب منزلك.')}</p>
-      <div class="grid2"><div class="opt ${p.equip==='none'?'on':''}" onclick="pick('equip','none',true)"><b>${tx('No equipment','بدون معدات')}</b><small>${tx('Bodyweight only','وزن الجسم فقط')}</small></div>
-      <div class="opt ${p.equip==='light'?'on':''}" onclick="pick('equip','light',false)"><b>${tx('Light equipment','معدات خفيفة')}</b><small>${tx('Dumbbells, bands','دمبلز وأحزمة')}</small></div></div>
-      ${p.equip==='light'?`<label>${tx('Heaviest dumbbell you own (kg), or leave empty','أثقل دمبل تملكه (كغ)، أو اتركه فارغاً')}</label><input type="text" inputmode="decimal" data-k="maxDb" value="${p.maxDb||''}">
-      <button class="btn" onclick="obContinue(2)">${tx('Continue','متابعة')}</button>`:''}`;
+      body=`<h1>${tx('What is your goal?','ما هدفك؟')}</h1>
+      <p>${tx('We use this to set the direction of your program and track your weight.','نستخدم هذا لتحديد اتجاه برنامجك ومتابعة وزنك.')}</p>
+      ${opts([['lose',tx('Lose weight','إنقاص الوزن'),tx('Reduce body fat','تقليل نسبة الدهون')],['maintain',tx('Maintain','الحفاظ على الوزن'),tx('Stay where you are, get stronger','ابقَ كما أنت وازدد قوة')],['gain',tx('Gain weight','زيادة الوزن'),tx('Build muscle and size','بناء العضلات والحجم')]],'goal')}`;
     }
   }
-  else if(s===3){
-    body=`<h1>${tx('Your body','جسمك')}</h1>
-    <p>${tx('Used to estimate your starting weights and track progress.','تُستخدم لتقدير أوزانك الأولية ومتابعة تقدمك.')}</p>
-    <label>${tx('Date of birth','تاريخ الميلاد')}</label><input type="date" data-k="dob" value="${f.dob||p.dob||''}">
-    <div class="row"><div><label>${tx('Height (cm)','الطول (سم)')}</label><input type="text" inputmode="decimal" data-k="height" value="${f.height||p.height||''}"></div>
-    <div><label>${tx('Weight (kg)','الوزن (كغ)')}</label><input type="text" inputmode="decimal" data-k="weight" value="${f.weight||p.weight||''}"></div></div>
-    <button class="btn" onclick="obContinue(3)">${tx('Continue','متابعة')}</button>`;
-  }
-  else if(s===4){
-    body=`<h1>${tx('What is your goal?','ما هدفك؟')}</h1>
-    <p>${tx('We use this to set the direction of your program and track your weight.','نستخدم هذا لتحديد اتجاه برنامجك ومتابعة وزنك.')}</p>
-    ${opts([['lose',tx('Lose weight','إنقاص الوزن'),tx('Reduce body fat','تقليل نسبة الدهون')],['maintain',tx('Maintain','الحفاظ على الوزن'),tx('Stay where you are, get stronger','ابقَ كما أنت وازدد قوة')],['gain',tx('Gain weight','زيادة الوزن'),tx('Build muscle and size','بناء العضلات والحجم')]],'goal')}`;
-  }
-  else if(s===5){
-    body=`<h1>${tx('Your training background','خبرتك في التدريب')}</h1>
-    <label>${tx('Experience','الخبرة')}</label>
-    <select data-k="exp">${[['beginner',tx('Beginner (under 1 year)','مبتدئ (أقل من سنة)')],['intermediate',tx('Intermediate','متوسط')],['advanced',tx('Advanced','متقدم')]].map(([v,t])=>`<option value="${v}" ${(f.exp||p.exp)===v?'selected':''}>${t}</option>`).join('')}</select>
-    <label>${tx('Most push-ups you can do in one set (0 if none)','أكبر عدد من تمارين الضغط في مجموعة واحدة (0 إن لم تستطع)')}</label>
-    <input type="number" inputmode="numeric" data-k="pushMax" value="${f.pushMax!==undefined?f.pushMax:(p.pushMax!=null?p.pushMax:'')}">
-    <p style="font-size:12px">${tx('This helps us estimate your upper-body starting weights. It is an estimate.','هذا يساعدنا في تقدير الأوزان الأولية للجزء العلوي. وهو تقدير فقط.')}</p>
-    <button class="btn" onclick="obContinue(5)">${tx('Continue','متابعة')}</button>`;
-  }
-  else if(s===6){
-    body=`<h1>${tx('How often do you train?','كم مرة تتدرب؟')}</h1>
-    <p>${tx('Days per week you can realistically train.','عدد الأيام في الأسبوع التي تستطيع فيها التدريب فعلياً.')}</p>
-    ${opts([['2','2','' ],['3','3',tx('Good for beginners','مناسب للمبتدئين')],['4','4',tx('Upper and lower split','تقسيم علوي وسفلي')],['5','5',tx('Advanced split','تقسيم متقدم')]].map(x=>[x[0],x[1],x[2]]),'days')}`;
-  }
-  else if(s===7){
-    body=`<h1>${tx('How long is your program?','كم مدة برنامجك؟')}</h1>
-    <p>${tx('Each plan progresses week by week.','كل برنامج يتقدم أسبوعاً بعد أسبوع.')}</p>
-    ${opts([['1',tx('1 month','شهر واحد'),tx('4 weeks','4 أسابيع')],['2',tx('2 months','شهران'),tx('8 weeks','8 أسابيع')],['3',tx('3 months','3 أشهر'),tx('12 weeks, best results','12 أسبوعاً، أفضل نتيجة')]],'months')}`;
-  }
-  else if(s===8){
+  else if(s===OB_HEALTH){
     const isMale=(UI.f.sex||me().profile.sex)==='male';
     const q=[['q1',tx('Has a doctor ever told you that you have a heart condition or high blood pressure?','هل أخبرك طبيب يوماً أنك تعاني من مرض في القلب أو ضغط الدم المرتفع؟')],
       ['q2',tx('Do you get chest pain, dizziness, or unusual breathlessness during activity?','هل تشعر بألم في الصدر أو دوار أو ضيق تنفس غير معتاد أثناء النشاط؟')],
@@ -1040,19 +1018,23 @@ SCREENS.onboard=()=>{
       ['q4',tx('Are you pregnant, or have you given birth in the last 6 months?','هل أنتِ حامل، أو وضعتِ مولودك خلال آخر 6 أشهر؟')]].filter(([k])=>!(k==='q4'&&isMale));
     body=`<h1>${tx('Quick health check','فحص صحي سريع')}</h1>
     <p>${tx('If you answer yes to any question, we will ask you to see a doctor before your program starts.','إذا أجبت بنعم على أي سؤال، سنطلب منك استشارة طبيب قبل بدء البرنامج.')}</p>
+    ${p.dob?'':`<label>${tx('Date of birth','تاريخ الميلاد')}</label><input type="date" data-k="dob" value="${esc(f.dob||'')}">`}
     ${q.map(([k,t])=>`<label style="text-transform:none;letter-spacing:0;font-size:14px;color:var(--text)">${t}</label><select data-k="${k}"><option value="">${tx('Choose','اختر')}</option><option value="no" ${f[k]==='no'?'selected':''}>${tx('No','لا')}</option><option value="yes" ${f[k]==='yes'?'selected':''}>${tx('Yes','نعم')}</option></select>`).join('')}
-    <button class="btn" onclick="obContinue(8)">${tx('Continue','متابعة')}</button>`;
+    <button class="btn" onclick="obContinue(OB_HEALTH)">${tx('Continue','متابعة')}</button>`;
   }
   else {
-    const plan=activePlan(p);
     body=`<h1>${tx('Your program is ready','برنامجك جاهز')}</h1>
     <div class="card hot"><h3>${tx('Summary','الملخص')}</h3><div class="kv">
       <div><span>${tx('Training','التدريب')}</span><b>${p.mode==='gym'?tx('Gym','صالة'):tx('Home','منزل')}</b></div>
-      <div><span>${tx('Goal','الهدف')}</span><b>${({lose:tx('Lose weight','إنقاص الوزن'),maintain:tx('Maintain','الحفاظ'),gain:tx('Gain weight','زيادة الوزن')})[p.goal]||'—'}</b></div>
-      <div><span>${tx('Days per week','أيام في الأسبوع')}</span><b>${p.days}</b></div>
-      <div><span>${tx('Plan length','المدة')}</span><b>${p.months} ${tx('month(s)','شهر')}</b></div>
+      <div><span>${p.mode==='gym'?tx('Body type','نوع الجسم'):tx('Goal','الهدف')}</span><b>${p.mode==='gym'?bodyLabel(p):({lose:tx('Lose weight','إنقاص الوزن'),maintain:tx('Maintain','الحفاظ على الوزن'),gain:tx('Gain weight','زيادة الوزن')})[p.goal]||'—'}</b></div>
     </div></div>
-    <div class="card"><p>${tx('Your starting weights are estimates. Your first session will show you the exact numbers to use, and every session after that adjusts them for you.','أوزانك الأولية تقديرية. ستظهر لك الجلسة الأولى الأرقام الدقيقة، وكل جلسة بعدها تعدّلها لك.')}</p></div>
+    <div class="card"><h3>${tx('You start with','تبدأ مع')}</h3><div class="kv">
+      <div><span>${tx('Days a week','أيام في الأسبوع')}</span><b>${p.days}</b></div>
+      <div><span>${tx('Plan length','المدة')}</span><b>${({1:tx('1 month','شهر واحد'),2:tx('2 months','شهران')})[p.months]||tx('3 months','3 أشهر')}</b></div>
+      <div><span>${tx('Experience','الخبرة')}</span><b>${L(EXP_NAME[p.exp]||EXP_NAME.beginner)}</b></div>
+      ${p.mode==='gym'?'':`<div><span>${tx('Equipment','المعدات')}</span><b>${p.equip==='light'?tx('Light equipment','معدات خفيفة'):tx('No equipment','بدون معدات')}</b></div>`}
+    </div><p style="margin-top:12px">${p.mode==='gym'?tx('You can change these at any time. Days and length are in Program. Experience, weight and height are in Account, under My details.','يمكنك تغيير هذه الخيارات في أي وقت. الأيام والمدة في صفحة البرنامج. الخبرة والوزن والطول في الحساب، ضمن بياناتي.'):tx('You can change these at any time. Days and length are in Program. Experience, equipment, weight and height are in Account, under My details.','يمكنك تغيير هذه الخيارات في أي وقت. الأيام والمدة في صفحة البرنامج. الخبرة والمعدات والوزن والطول في الحساب، ضمن بياناتي.')}</p></div>
+    ${p.mode==='gym'||p.equip==='light'?`<div class="card"><p>${tx('Your first weights are light guesses. If one feels too easy or too heavy, change it. Every workout after that adjusts them for you.','أوزانك الأولى تقديرات خفيفة. إذا كان الوزن سهلاً جداً أو ثقيلاً جداً، غيّره. وكل تمرين بعده يعدّلها لك.')}</p></div>`:''}
     <button class="btn" onclick="finishSetup()">${tx('Start my program','ابدأ برنامجي')}</button>`;
   }
   return `${head}${back}${msgHTML()}${body}`;
@@ -1086,7 +1068,7 @@ function docClear(){
   if(p.setupDone){saveDB();UI.f={};go('home');}else finishSetup();
   UI.ok=tx('Your program is ready. Start light, and stop if something hurts.','برنامجك جاهز. ابدأ بأوزان خفيفة، وتوقف إذا شعرت بألم.');render();
 }
-function p0(){const u=me();UI.doc=false;u.profile.screen='ok';u.profile.setupDone=false;UI.ob=8;saveDB();go('onboard');}
+function p0(){const u=me();UI.doc=false;u.profile.screen='ok';u.profile.setupDone=false;UI.ob=OB_HEALTH;UI.f={};saveDB();go('onboard');}
 
 /* ---- Dashboard ---- */
 /* =====================================================================
@@ -1531,7 +1513,7 @@ Object.assign(INSTR,{
  banded_clamshell:{en:{setup:["Loop a mini band just above the knees.","Lie on one side, hips and shoulders stacked, knees bent, feet together.","Rest the head on the bottom arm."],move:["Keep the feet together and open the top knee against the band.","Pause at the top without rolling the hips back.","Close slowly, keeping the band tight."],breathe:"Breathe out as you open. Breathe in as you close.",avoid:["rolling the hips backward","letting the band snap the knee shut","using a band that is too strong"]},ar:{setup:["ضع حزاماً صغيراً فوق الركبتين مباشرة.","استلقِ على جانب واحد والوركان والكتفان في خط واحد، والركبتان مثنيتان والقدمان متلاصقتان.","أسند الرأس على الذراع السفلية."],move:["أبقِ القدمين متلاصقتين وافتح الركبة العليا ضد مقاومة الحزام.","توقف في الأعلى دون دحرجة الوركين للخلف.","أغلق ببطء مع إبقاء الحزام مشدوداً."],breathe:"أخرج النفس أثناء الفتح، وخذ النفس أثناء الإغلاق.",avoid:["دحرجة الوركين للخلف","ترك الحزام يغلق الركبة بقوة","استخدام حزام قوي جداً"]}}
 });
 function effortText(){
-  const e=(me()&&me().profile.exp)||'intermediate';
+  const e=(me()&&me().profile.exp)||'beginner';
   const n={beginner:'2 to 3',intermediate:'1 to 2',advanced:'0 to 1'}[e]||'1 to 2';
   const a={beginner:'2 إلى 3',intermediate:'1 إلى 2',advanced:'0 إلى 1'}[e]||'1 إلى 2';
   return tx('stop when about '+n+' reps are left in the tank. The last rep should be hard but still controlled.','توقف عندما يتبقى لديك '+a+' من التكرارات تقريباً. يجب أن يكون التكرار الأخير صعباً لكن تحت السيطرة.');
@@ -2029,7 +2011,7 @@ const REMIND_DEF={days:[1,3,5],time:'19:00'};
 const remind=u=>u.profile.remind||REMIND_DEF;
 function openAcct(k){
   const u=me();UI.acct=k;UI.f={};UI.fbNote=k==='help'?UI.fbNote:null;
-  if(k==='details') UI.f={...splitPhone(u.phone),name:u.name,height:String(u.profile.height||'')};
+  if(k==='details') UI.f={...splitPhone(u.phone),name:u.name,height:String(u.profile.height||''),bodyKg:nowKg(u)?String(w1(nowKg(u))):'',exp:u.profile.exp||'beginner',equip:u.profile.equip||'none',maxDb:String(u.profile.maxDb||'')};
   if(k==='remind') UI.rem={days:remind(u).days.slice(),time:remind(u).time};
   go('acct');
 }
@@ -2037,9 +2019,18 @@ function saveDetails(){
   save();const u=me(),f=UI.f,h=num(f.height),ph=fullPhone(f),nm=String(f.name||'').trim();
   if(!nm) return fail(tx('Enter your full name.','أدخل اسمك الكامل.'));
   if(!/^\+\d{8,15}$/.test(ph)) return fail(tx('Enter your mobile number with the country code, for example +971 50 123 4567.','أدخل رقم جوالك مع رمز الدولة، مثال +971 50 123 4567.'));
-  if(!(h>=120&&h<=230)) return fail(tx('Enter a height between 120 and 230 cm.','أدخل طولاً بين 120 و230 سم.'));
-  u.name=nm;u.phone=ph;u.profile.height=Math.round(h);saveDB();if(sb) syncMemberProfile(u);
-  UI.f={};UI.err='';UI.ok=tx('Your details are saved.','تم حفظ بياناتك.');go('profile',true);
+  const p=u.profile,ht=String(f.height||'').trim(),wt=String(f.bodyKg||'').trim(),kg=fromUnit(num(wt)),shown=nowKg(u)?String(w1(nowKg(u))):'',db=f.equip==='light'?String(f.maxDb||'').trim():'';
+  if(ht&&!(h>=120&&h<=230)) return fail(tx('Enter a height between 120 and 230 cm.','أدخل طولاً بين 120 و230 سم.'));
+  if(wt&&!(kg>=30&&kg<=250)) return fail(unitOf()==='lb'?tx('Enter a weight between 67 and 550 lb.','أدخل وزناً بين 67 و550 رطلاً.'):tx('Enter a weight between 30 and 250 kg.','أدخل وزناً بين 30 و250 كغ.'));
+  if(db&&!(num(db)>0)) return fail(tx('Enter a weight above 0, or leave it empty.','أدخل وزناً أكبر من 0 أو اتركه فارغاً.'));
+  const was=[p.exp,p.equip,p.maxDb||null].join();
+  u.name=nm;u.phone=ph;p.height=ht?Math.round(h):null;
+  if(wt&&wt!==shown){logKg(u,kg);p.weight=kg;}
+  if(EXP_NAME[f.exp]) p.exp=f.exp;
+  if(p.mode==='home'){p.equip=f.equip==='light'?'light':'none';p.maxDb=db?num(db):null;}
+  const changed=was!==[p.exp,p.equip,p.maxDb||null].join();
+  saveDB();if(sb) syncMemberProfile(u);
+  UI.f={};UI.err='';UI.ok=changed?tx('Saved. Your program is updated.','تم الحفظ. تم تحديث برنامجك.'):tx('Your details are saved.','تم حفظ بياناتك.');go('profile',true);
 }
 /* Reminders live in the phone's own calendar, so they arrive without any server. */
 function remDay(d){save();const r=UI.rem;if(UI.f.remTime) r.time=UI.f.remTime;r.days=r.days.includes(d)?r.days.filter(x=>x!==d):r.days.concat([d]);render();}
@@ -2072,7 +2063,7 @@ SCREENS.profile=()=>{
   <div class="z-card z-me"><i aria-hidden="true">${esc(((u.name||'?').trim()[0]||'?').toUpperCase())}</i><span><b>${esc(u.name)}</b>${since?tx('With Repzo since ','مع Repzo منذ ')+since:esc(u.email)}</span></div>
   ${aeSubHTML()?`<div class="z-card" style="margin-top:10px"><b style="font-size:16px">${tx('Membership','العضوية')}</b>${aeSubHTML()}</div>`:`<div class="z-card" style="margin-top:10px"><div class="z-ar" style="padding:0"><span>${tx('Membership','العضوية')}<br><em style="text-align:start;color:${act?'var(--green)':'#a5a5ae'}">${act?tx('Active until ','نشطة حتى ')+subUntil():tx('Not active','غير نشطة')}</em></span>${act?'':`<button class="btn sm" style="min-height:44px" onclick="go('subscribe')">${tx('Join or use a code','اشترك أو استخدم رمزاً')}</button>`}</div></div>`}
   <h2 class="z-sec">${tx('My training','تدريبي')}</h2><div class="z-card" style="padding:2px 14px">
-    ${row('me',tx('My details','بياناتي'),'',"openAcct('details')")}
+    ${row('me',tx('My details','بياناتي'),tx('Weight, height and experience','الوزن والطول والخبرة'),"openAcct('details')")}
     ${row('bell',tx('Reminders','التذكيرات'),r&&r.on?tx(r.days.length+(r.days.length===1?' day a week':' days a week'),r.days.length===1?'يوم في الأسبوع':r.days.length===2?'يومان في الأسبوع':r.days.length+' أيام في الأسبوع'):tx('Off','متوقفة'),"openAcct('remind')")}
     <div class="z-ar">${zi('scale')}<span>${tx('Weights in','الأوزان بـ')}</span><div class="z-seg s"><button class="${p.unit==='lb'?'':'on'}" onclick="setUnit('kg')">kg</button><button class="${p.unit==='lb'?'on':''}" onclick="setUnit('lb')">lb</button></div></div>
     <div class="z-ar">${zi('globe')}<span>${tx('Language','اللغة')}</span><div class="z-seg s"><button class="${UI.lang==='en'?'on':''}" onclick="setLang('en')">English</button><button class="${UI.lang==='ar'?'on':''}" onclick="setLang('ar')">عربي</button></div></div></div>
@@ -2109,7 +2100,9 @@ SCREENS.acct=()=>{
     <label for="fbf">${tx('Photos or screenshots, up to 5 files of 5 MB each','صور أو لقطات شاشة، حتى 5 ملفات بحجم 5 ميغابايت لكل ملف')}</label><input id="fbf" type="file" accept="image/*,application/pdf" multiple onchange="pickFbFiles(this)">${(UI.fbFiles&&UI.fbFiles.length)?`<p>${UI.fbFiles.map(x=>esc(x.name)).join(', ')}</p>`:''}
     <button class="z-go" onclick="doFeedback()">${tx('Send feedback','إرسال الملاحظات')}</button></div>${navHTML()}`;
   }
-  return `${zBack('profile',tx('My details','بياناتي'))}${msgHTML()}<div class="z-card z-in"><label for="dn">${tx('Full name','الاسم الكامل')}</label><input id="dn" data-k="name" maxlength="80" value="${esc(f.name==null?u.name:f.name)}">${phoneBlock(f)}<label for="dh">${tx('Height, cm','الطول، سم')}</label><input id="dh" type="text" inputmode="numeric" data-k="height" value="${esc(f.height==null?p.height||'':f.height)}"><button class="z-go" onclick="saveDetails()">${tx('Save','حفظ')}</button></div>
+  return `${zBack('profile',tx('My details','بياناتي'))}${msgHTML()}<div class="z-card z-in"><label for="dn">${tx('Full name','الاسم الكامل')}</label><input id="dn" data-k="name" maxlength="80" value="${esc(f.name==null?u.name:f.name)}">${phoneBlock(f)}<label for="dh">${tx('Height, cm','الطول، سم')}</label><input id="dh" type="text" inputmode="numeric" data-k="height" value="${esc(f.height==null?p.height||'':f.height)}"><label for="dw">${tx('Body weight, ','وزن الجسم، ')+(unitOf()==='lb'?tx('lb','رطل'):tx('kg','كغ'))}</label><input id="dw" type="text" inputmode="decimal" data-k="bodyKg" value="${esc(f.bodyKg||'')}">
+    <label for="de">${tx('Training experience','خبرة التدريب')}</label><select id="de" data-k="exp">${[['beginner',tx('Beginner (under 1 year)','مبتدئ (أقل من سنة)')],['intermediate',tx('Intermediate','متوسط')],['advanced',tx('Advanced','متقدم')]].map(([v,t])=>`<option value="${v}" ${(f.exp||p.exp||'beginner')===v?'selected':''}>${t}</option>`).join('')}</select>
+    ${p.mode==='home'?`<label for="dq">${tx('Equipment at home','المعدات في المنزل')}</label><select id="dq" data-k="equip" onchange="save();render()">${[['none',tx('No equipment','بدون معدات')],['light',tx('Dumbbells or bands','دمبلز أو أحزمة')]].map(([v,t])=>`<option value="${v}" ${(f.equip||p.equip||'none')===v?'selected':''}>${t}</option>`).join('')}</select>${(f.equip||p.equip)==='light'?`<label for="dm">${tx('Heaviest dumbbell you own (kg), or leave empty','أثقل دمبل تملكه (كغ)، أو اتركه فارغاً')}</label><input id="dm" type="text" inputmode="decimal" data-k="maxDb" value="${esc(f.maxDb==null?p.maxDb||'':f.maxDb)}">`:''}`:''}<button class="z-go" onclick="saveDetails()">${tx('Save','حفظ')}</button></div>
   <div class="z-card z-tb" style="margin-top:10px"><div><span>${tx('Email','البريد')}</span><b style="overflow-wrap:anywhere">${esc(u.email)}</b></div><div><span>${tx('Country','الدولة')}</span><b>${esc(countryName(u.country))}${u.emirate?tx(', ','، ')+esc(L(EMIRATES.find(x=>x.en===u.emirate)||{en:u.emirate,ar:u.emirate})):''}</b></div><div><span>${tx('Sex','الجنس')}</span><b>${p.sex==='male'?tx('Male','ذكر'):tx('Female','أنثى')}</b></div><div><span>${tx('Training','التدريب')}</span><b>${p.mode==='gym'?tx('Gym','صالة'):tx('Home','منزل')}</b></div></div>
   <button class="z-go line" onclick="UI.open={...UI.open,goal:true};go('program')">${tx('Change my goal or days','تغيير الهدف أو الأيام')}</button>${navHTML()}`;
 };
@@ -2538,7 +2531,7 @@ async function loadTrainingProfile(u){
 }
 async function afterSignIn(au){
   if(await blockIfSuspended(au.id)) return;
-  const u=ensureLocal(au); await loadTrainingProfile(u); await loadUserData(u); await loadSub(u.id); DB.sess=u.id; saveDB(); UI.f={}; UI.pendingEmail=null; recordLogin(u.id); syncMemberProfile(u);
+  const u=ensureLocal(au); await loadTrainingProfile(u); await loadUserData(u); await loadSub(u.id); DB.sess=u.id; saveDB(); UI.f={}; UI.ob=null; UI.pendingEmail=null; recordLogin(u.id); syncMemberProfile(u);
   go(u.profile.setupDone?'home':'onboard');
 }
 async function doSignup(){
